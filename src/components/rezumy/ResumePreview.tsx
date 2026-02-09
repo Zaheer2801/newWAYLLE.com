@@ -1,14 +1,23 @@
-import { Download, FileText, ArrowLeft } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Download, FileText, ArrowLeft, Loader2, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import jsPDF from 'jspdf';
+import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle } from 'docx';
 
 export default function ResumePreview() {
-  const { getSelectedResume, suggestions, currentScore, setView } = useApp();
+  const { getSelectedResume, suggestions, currentScore, setView, currentJob } = useApp();
   const { toast } = useToast();
   const resume = getSelectedResume();
+  const resumeRef = useRef<HTMLDivElement>(null);
+  const [coverLetter, setCoverLetter] = useState<string | null>(null);
+  const [coverLetterOpen, setCoverLetterOpen] = useState(false);
+  const [isGeneratingCL, setIsGeneratingCL] = useState(false);
 
   if (!resume) return null;
   const content = resume.content;
@@ -27,12 +36,268 @@ export default function ResumePreview() {
     return original;
   };
 
-  const handleDownload = (format: 'pdf' | 'docx') => {
-    toast({ title: 'Download started', description: `Generating ${format.toUpperCase()} file...` });
-    // In production, this would generate real files
-    setTimeout(() => {
-      toast({ title: 'Download ready', description: `${content.name}_Resume.${format} is ready.` });
-    }, 1500);
+  const handleDownloadPDF = () => {
+    toast({ title: 'Generating PDF...', description: 'Please wait a moment.' });
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 20;
+    const usableWidth = pageWidth - margin * 2;
+    let y = 20;
+
+    const checkPage = (needed: number) => {
+      if (y + needed > 270) { doc.addPage(); y = 20; }
+    };
+
+    // Name
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text(content.name, pageWidth / 2, y, { align: 'center' });
+    y += 7;
+
+    // Contact
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    const contactLine = [content.location, content.email, content.phone, content.linkedin].filter(Boolean).join(' • ');
+    doc.text(contactLine, pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Section helper
+    const addSection = (title: string) => {
+      checkPage(12);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text(title.toUpperCase(), margin, y);
+      y += 1;
+      doc.setDrawColor(41, 98, 255);
+      doc.setLineWidth(0.5);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 6;
+    };
+
+    // Summary
+    addSection('Professional Summary');
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    const summaryLines = doc.splitTextToSize(getSummaryText(), usableWidth);
+    checkPage(summaryLines.length * 5);
+    doc.text(summaryLines, margin, y);
+    y += summaryLines.length * 5 + 4;
+
+    // Experience
+    addSection('Professional Experience');
+    content.experience.forEach((exp, expIdx) => {
+      checkPage(15);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text(exp.title, margin, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(exp.dateRange, pageWidth - margin, y, { align: 'right' });
+      y += 5;
+      doc.text(`${exp.company} | ${exp.location}`, margin, y);
+      y += 5;
+
+      exp.bullets.forEach((bullet, bulletIdx) => {
+        const text = `• ${getBulletText(expIdx, bulletIdx, bullet)}`;
+        doc.setFontSize(10);
+        const lines = doc.splitTextToSize(text, usableWidth - 2);
+        checkPage(lines.length * 5);
+        doc.text(lines, margin + 2, y);
+        y += lines.length * 5;
+      });
+      y += 3;
+    });
+
+    // Education
+    addSection('Education');
+    content.education.forEach((edu) => {
+      checkPage(10);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text(edu.degree, margin, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(edu.year, pageWidth - margin, y, { align: 'right' });
+      y += 5;
+      doc.text(`${edu.university} • ${edu.location}`, margin, y);
+      y += 7;
+    });
+
+    // Skills
+    addSection('Skills');
+    content.skills.forEach((cat) => {
+      checkPage(7);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`${cat.category}: `, margin, y);
+      const catWidth = doc.getTextWidth(`${cat.category}: `);
+      doc.setFont('helvetica', 'normal');
+      const skillLines = doc.splitTextToSize(cat.skills.join(', '), usableWidth - catWidth);
+      doc.text(skillLines, margin + catWidth, y);
+      y += skillLines.length * 5 + 2;
+    });
+
+    // Certifications
+    if (content.certifications.length > 0) {
+      addSection('Certifications');
+      content.certifications.forEach((cert) => {
+        checkPage(7);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`• ${cert}`, margin, y);
+        y += 5;
+      });
+    }
+
+    doc.save(`${content.name.replace(/\s+/g, '_')}_Resume.pdf`);
+    toast({ title: 'PDF Downloaded!', description: 'Your resume has been saved.' });
+  };
+
+  const handleDownloadDOCX = async () => {
+    toast({ title: 'Generating DOCX...', description: 'Please wait a moment.' });
+
+    const sectionTitle = (text: string) =>
+      new Paragraph({
+        children: [new TextRun({ text: text.toUpperCase(), bold: true, size: 22, font: 'Calibri' })],
+        spacing: { before: 300, after: 100 },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '2962FF' } },
+      });
+
+    const children: any[] = [
+      // Name
+      new Paragraph({
+        children: [new TextRun({ text: content.name, bold: true, size: 36, font: 'Calibri' })],
+        alignment: AlignmentType.CENTER,
+      }),
+      // Contact
+      new Paragraph({
+        children: [new TextRun({
+          text: [content.location, content.email, content.phone, content.linkedin].filter(Boolean).join(' • '),
+          size: 18, font: 'Calibri', color: '666666',
+        })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 },
+      }),
+      // Summary
+      sectionTitle('Professional Summary'),
+      new Paragraph({
+        children: [new TextRun({ text: getSummaryText(), size: 20, font: 'Calibri' })],
+        spacing: { after: 200 },
+      }),
+      // Experience
+      sectionTitle('Professional Experience'),
+    ];
+
+    content.experience.forEach((exp, expIdx) => {
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({ text: exp.title, bold: true, size: 22, font: 'Calibri' }),
+            new TextRun({ text: `\t${exp.dateRange}`, size: 18, font: 'Calibri', color: '666666' }),
+          ],
+          spacing: { before: 200 },
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: `${exp.company} | ${exp.location}`, size: 18, font: 'Calibri', color: '666666' })],
+        })
+      );
+      exp.bullets.forEach((bullet, bulletIdx) => {
+        children.push(
+          new Paragraph({
+            children: [new TextRun({ text: getBulletText(expIdx, bulletIdx, bullet), size: 20, font: 'Calibri' })],
+            bullet: { level: 0 },
+          })
+        );
+      });
+    });
+
+    // Education
+    children.push(sectionTitle('Education'));
+    content.education.forEach((edu) => {
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({ text: edu.degree, bold: true, size: 22, font: 'Calibri' }),
+            new TextRun({ text: `\t${edu.year}`, size: 18, font: 'Calibri', color: '666666' }),
+          ],
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: `${edu.university} • ${edu.location}`, size: 18, font: 'Calibri', color: '666666' })],
+        })
+      );
+    });
+
+    // Skills
+    children.push(sectionTitle('Skills'));
+    content.skills.forEach((cat) => {
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({ text: `${cat.category}: `, bold: true, size: 20, font: 'Calibri' }),
+            new TextRun({ text: cat.skills.join(', '), size: 20, font: 'Calibri' }),
+          ],
+        })
+      );
+    });
+
+    // Certifications
+    if (content.certifications.length > 0) {
+      children.push(sectionTitle('Certifications'));
+      content.certifications.forEach((cert) => {
+        children.push(
+          new Paragraph({
+            children: [new TextRun({ text: cert, size: 20, font: 'Calibri' })],
+            bullet: { level: 0 },
+          })
+        );
+      });
+    }
+
+    const docFile = new Document({ sections: [{ children }] });
+    const blob = await Packer.toBlob(docFile);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${content.name.replace(/\s+/g, '_')}_Resume.docx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: 'DOCX Downloaded!', description: 'Your resume has been saved.' });
+  };
+
+  const handleGenerateCoverLetter = async () => {
+    if (!currentJob) {
+      toast({ title: 'No job description', description: 'Please go back and add a job description first.', variant: 'destructive' });
+      return;
+    }
+    setIsGeneratingCL(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-cover-letter', {
+        body: { resume: content, job: currentJob },
+      });
+      if (error || data?.error) {
+        toast({ title: 'Error', description: 'Failed to generate cover letter.', variant: 'destructive' });
+        return;
+      }
+      setCoverLetter(data.coverLetter);
+      setCoverLetterOpen(true);
+    } catch {
+      toast({ title: 'Error', description: 'Failed to generate cover letter.', variant: 'destructive' });
+    } finally {
+      setIsGeneratingCL(false);
+    }
+  };
+
+  const downloadCoverLetterPDF = () => {
+    if (!coverLetter) return;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const margin = 20;
+    const usableWidth = doc.internal.pageSize.getWidth() - margin * 2;
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    const lines = doc.splitTextToSize(coverLetter, usableWidth);
+    doc.text(lines, margin, 25);
+    doc.save(`${content.name.replace(/\s+/g, '_')}_Cover_Letter.pdf`);
+    toast({ title: 'Cover Letter Downloaded!' });
   };
 
   return (
@@ -44,31 +309,32 @@ export default function ResumePreview() {
           </Button>
           <h2 className="text-2xl font-bold text-foreground">Resume Preview</h2>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Badge className="bg-success/10 text-success">{currentScore}% Match</Badge>
-          <Button variant="outline" onClick={() => handleDownload('docx')} className="gap-2">
+          <Button variant="outline" onClick={handleDownloadDOCX} className="gap-2">
             <Download className="h-4 w-4" /> DOCX
           </Button>
-          <Button onClick={() => handleDownload('pdf')} className="gap-2">
+          <Button onClick={handleDownloadPDF} className="gap-2">
             <Download className="h-4 w-4" /> PDF
+          </Button>
+          <Button variant="secondary" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-2">
+            {isGeneratingCL ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+            {isGeneratingCL ? 'Generating...' : 'Cover Letter'}
           </Button>
         </div>
       </div>
 
-      <Card className="mx-auto max-w-[800px] bg-card p-8 shadow-lg md:p-12">
-        {/* Name */}
+      <Card ref={resumeRef} className="mx-auto max-w-[800px] bg-card p-8 shadow-lg md:p-12">
         <h1 className="text-center text-2xl font-bold text-foreground">{content.name}</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">
           {content.location} • {content.email} • {content.phone} • {content.linkedin}
         </p>
 
-        {/* Summary */}
         <div className="mt-6">
           <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Professional Summary</h2>
           <p className="mt-3 text-sm leading-relaxed text-foreground">{getSummaryText()}</p>
         </div>
 
-        {/* Experience */}
         <div className="mt-6">
           <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Professional Experience</h2>
           {content.experience.map((exp, expIdx) => (
@@ -87,7 +353,6 @@ export default function ResumePreview() {
           ))}
         </div>
 
-        {/* Education */}
         <div className="mt-6">
           <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Education</h2>
           {content.education.map((edu, i) => (
@@ -101,7 +366,6 @@ export default function ResumePreview() {
           ))}
         </div>
 
-        {/* Skills */}
         <div className="mt-6">
           <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Skills</h2>
           <div className="mt-3 space-y-1">
@@ -113,7 +377,6 @@ export default function ResumePreview() {
           </div>
         </div>
 
-        {/* Certifications */}
         {content.certifications.length > 0 && (
           <div className="mt-6">
             <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Certifications</h2>
@@ -125,6 +388,24 @@ export default function ResumePreview() {
           </div>
         )}
       </Card>
+
+      {/* Cover Letter Dialog */}
+      <Dialog open={coverLetterOpen} onOpenChange={setCoverLetterOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Generated Cover Letter</DialogTitle>
+          </DialogHeader>
+          <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{coverLetter}</div>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => { navigator.clipboard.writeText(coverLetter || ''); toast({ title: 'Copied to clipboard!' }); }}>
+              Copy
+            </Button>
+            <Button onClick={downloadCoverLetterPDF} className="gap-2">
+              <Download className="h-4 w-4" /> Download PDF
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
