@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView } from '@/types/resume';
-import { mockResumes, mockJobDescription, calculateMatches, generateMockSuggestions } from '@/data/mockData';
+import { mockResumes, calculateMatches } from '@/data/mockData';
+import { supabase } from '@/integrations/supabase/client';
 
 interface AppContextType {
   view: AppView;
@@ -17,7 +18,7 @@ interface AppContextType {
   selectResume: (id: string) => void;
   suggestions: Suggestion[];
   setSuggestions: (s: Suggestion[]) => void;
-  generateOptimizations: () => void;
+  generateOptimizations: () => Promise<void>;
   acceptSuggestion: (id: string) => void;
   rejectSuggestion: (id: string) => void;
   acceptAll: () => void;
@@ -81,10 +82,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const selectResume = useCallback((id: string) => setSelectedResumeId(id), []);
 
-  const generateOptimizations = useCallback(() => {
+  const generateOptimizations = useCallback(async () => {
     const resume = resumes.find((r) => r.id === selectedResumeId);
-    if (resume) setSuggestions(generateMockSuggestions(resume.content));
-  }, [resumes, selectedResumeId]);
+    if (!resume || !currentJob) return;
+    setIsAiLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('optimize-resume', {
+        body: { resume: resume.content, job: currentJob },
+      });
+      if (error || data?.error) {
+        console.error('Optimize error:', data?.error || error);
+        setSuggestions([]);
+        return;
+      }
+      setSuggestions(data.suggestions || []);
+    } catch (err) {
+      console.error('Optimize failed:', err);
+      setSuggestions([]);
+    } finally {
+      setIsAiLoading(false);
+    }
+  }, [resumes, selectedResumeId, currentJob]);
 
   const acceptSuggestion = useCallback((id: string) => {
     setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: 'accepted' as const } : s)));
