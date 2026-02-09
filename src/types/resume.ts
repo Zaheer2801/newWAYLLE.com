@@ -1,0 +1,74 @@
+export interface Resume {
+  id: string;
+  filename: string;
+  uploadDate: string;
+  fileSize: string;
+  lastModified: string;
+  content: ResumeContent;
+}
+
+export interface ResumeContent {
+  name: string;
+  email: string;
+  phone: string;
+  location: string;
+  linkedin: string;
+  summary: string;
+  experience: Experience[];
+  education: Education[];
+  skills: SkillCategory[];
+  certifications: string[];
+}
+
+export interface Experience {
+  title: string;
+  company: string;
+  location: string;
+  dateRange: string;
+  bullets: string[];
+}
+
+export interface Education {
+  degree: string;
+  university: string;
+  location: string;
+  year: string;
+}
+
+export interface SkillCategory {
+  category: string;
+  skills: string[];
+}
+
+export interface JobDescription {
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  requirements: string[];
+  responsibilities: string[];
+  skills: string[];
+  rawText: string;
+}
+
+export interface MatchResult {
+  resumeId: string;
+  score: number;
+  skillsMatch: number;
+  experienceMatch: number;
+  keywordDensity: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+}
+
+export interface Suggestion {
+  id: string;
+  section: string;
+  experienceIndex?: number;
+  bulletIndex?: number;
+  originalText: string;
+  suggestedText: string;
+  status: 'pending' | 'accepted' | 'rejected';
+}
+
+export type AppView = 'dashboard' | 'job-intake' | 'matching' | 'editor' | 'preview';

@@ -1,0 +1,4 @@
+project_id = "brlkiwyhlnibamifpazy"
+
+[functions.extract-job]
+verify_jwt = false
