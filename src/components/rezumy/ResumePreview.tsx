@@ -6,14 +6,17 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
+import { useSubscription } from '@/hooks/useSubscription';
 import ScorePanel from './ScorePanel';
 import { supabase } from '@/integrations/supabase/client';
+import { logActivity } from '@/lib/activityLogger';
 import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 
 export default function ResumePreview() {
-  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume } = useApp();
+  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session } = useApp();
   const { toast } = useToast();
+  const { canCreateResume, remaining, incrementUsage } = useSubscription(session?.user?.id);
   const resume = getSelectedResume();
   const resumeRef = useRef<HTMLDivElement>(null);
   const [coverLetter, setCoverLetter] = useState<string | null>(null);
@@ -21,6 +24,7 @@ export default function ResumePreview() {
   const [coverLetterEditing, setCoverLetterEditing] = useState(false);
   const [coverLetterEditText, setCoverLetterEditText] = useState('');
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
+  const [hasSaved, setHasSaved] = useState(false);
 
   if (!resume) return null;
   const content = resume.content;
@@ -146,6 +150,7 @@ export default function ResumePreview() {
 
     doc.save(`${content.name.replace(/\s+/g, '_')}_Resume.pdf`);
     toast({ title: 'PDF Downloaded!', description: 'Your resume has been saved.' });
+    logActivity('resume_downloaded', { format: 'pdf', resumeName: resume.filename });
   };
 
   const handleDownloadDOCX = async () => {
@@ -250,6 +255,7 @@ export default function ResumePreview() {
     a.click();
     URL.revokeObjectURL(url);
     toast({ title: 'DOCX Downloaded!', description: 'Your resume has been saved.' });
+    logActivity('resume_downloaded', { format: 'docx', resumeName: resume.filename });
   };
 
   const handleGenerateCoverLetter = async () => {
@@ -268,6 +274,7 @@ export default function ResumePreview() {
       }
       setCoverLetter(data.coverLetter);
       setCoverLetterOpen(true);
+      logActivity('cover_letter_generated', { jobTitle: currentJob.title, company: currentJob.company });
     } catch {
       toast({ title: 'Error', description: 'Failed to generate cover letter.', variant: 'destructive' });
     } finally {
@@ -308,9 +315,19 @@ export default function ResumePreview() {
   };
 
   const handleSaveAndCreateAnother = async () => {
+    if (hasSaved) {
+      setView('dashboard');
+      return;
+    }
+    if (!canCreateResume) {
+      toast({ title: 'Limit reached', description: `You've used all ${remaining === 0 ? 'your' : remaining} resume slots. Upgrade to continue.`, variant: 'destructive' });
+      return;
+    }
     await saveTailoredResume();
+    await incrementUsage();
+    setHasSaved(true);
+    logActivity('tailored_resume_saved', { jobTitle: currentJob?.title, company: currentJob?.company, score: currentScore });
     toast({ title: 'Saved to history!', description: 'Your tailored resume has been recorded.' });
-    // Reset for a new flow
     setView('dashboard');
   };
 
@@ -421,7 +438,19 @@ export default function ResumePreview() {
           <Button onClick={handleSaveAndCreateAnother} className="gap-2">
             <RefreshCw className="h-4 w-4" /> Save & Create Another
           </Button>
-          <Button variant="outline" onClick={() => { saveTailoredResume(); setView('history'); }} className="gap-2">
+          <Button variant="outline" onClick={async () => {
+            if (!hasSaved) {
+              if (!canCreateResume) {
+                toast({ title: 'Limit reached', description: 'Upgrade to continue.', variant: 'destructive' });
+                return;
+              }
+              await saveTailoredResume();
+              await incrementUsage();
+              setHasSaved(true);
+              logActivity('tailored_resume_saved', { jobTitle: currentJob?.title, company: currentJob?.company, score: currentScore });
+            }
+            setView('history');
+          }} className="gap-2">
             <Clock className="h-4 w-4" /> Save & View History
           </Button>
         </div>
