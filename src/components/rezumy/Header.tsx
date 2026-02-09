@@ -1,8 +1,7 @@
-import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon } from 'lucide-react';
+import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon, Crown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/components/ThemeProvider';
-import proudcvLogo from '@/assets/proudcv-logo.png';
 import { FileText } from 'lucide-react';
 
 const viewLabels: Record<string, string> = {

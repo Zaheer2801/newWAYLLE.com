@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X } from 'lucide-react';
+import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X, Crown, Lock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,14 +11,18 @@ import { useApp } from '@/context/AppContext';
 import { TailoredResumeRecord } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useSubscription } from '@/hooks/useSubscription';
+import PricingDialog from '@/components/rezumy/PricingDialog';
 import * as XLSX from 'xlsx';
 
 export default function HistoryDashboard() {
-  const { historyRecords, historyLoading, fetchHistory, setView } = useApp();
+  const { historyRecords, historyLoading, fetchHistory, setView, session } = useApp();
   const { toast } = useToast();
+  const { subscription, isPremium, remaining, refetch: refetchSub } = useSubscription(session?.user?.id);
   const [previewRecord, setPreviewRecord] = useState<TailoredResumeRecord | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editFields, setEditFields] = useState({ job_url: '', position_type: '', hr_contact: '' });
+  const [showPricing, setShowPricing] = useState(false);
 
   useEffect(() => {
     fetchHistory();
@@ -51,6 +55,11 @@ export default function HistoryDashboard() {
   };
 
   const exportToExcel = () => {
+    if (!isPremium) {
+      setShowPricing(true);
+      toast({ title: 'Excel export is available for active subscribers only', description: 'Upgrade to unlock this feature.', variant: 'destructive' });
+      return;
+    }
     const rows = historyRecords.map((r, i) => ({
       'S.No': i + 1,
       'Date': new Date(r.tailored_date).toLocaleDateString(),
@@ -65,7 +74,6 @@ export default function HistoryDashboard() {
     }));
 
     const ws = XLSX.utils.json_to_sheet(rows);
-    // Auto-width columns
     const colWidths = Object.keys(rows[0] || {}).map(key => ({
       wch: Math.max(key.length, ...rows.map(r => String((r as any)[key] || '').length)) + 2
     }));
@@ -84,10 +92,20 @@ export default function HistoryDashboard() {
           <h1 className="text-3xl font-bold text-foreground">Application History</h1>
           <p className="mt-1 text-muted-foreground">Track all your tailored resumes and applications</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {subscription && (
+            <Badge variant="outline" className="gap-1 text-xs">
+              {remaining} resumes left
+              {isPremium && <Crown className="h-3 w-3 text-amber-500" />}
+            </Badge>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setShowPricing(true)} className="gap-1">
+            <Crown className="h-4 w-4 text-amber-500" /> Upgrade
+          </Button>
           {historyRecords.length > 0 && (
             <Button variant="outline" onClick={exportToExcel} className="gap-2">
               <Download className="h-4 w-4" /> Export Excel
+              {!isPremium && <Lock className="h-3 w-3 text-muted-foreground" />}
             </Button>
           )}
           <Button onClick={() => setView('dashboard')} className="gap-2">
@@ -319,6 +337,8 @@ export default function HistoryDashboard() {
           )}
         </DialogContent>
       </Dialog>
+
+      <PricingDialog open={showPricing} onOpenChange={setShowPricing} onSuccess={refetchSub} />
     </div>
   );
 }
