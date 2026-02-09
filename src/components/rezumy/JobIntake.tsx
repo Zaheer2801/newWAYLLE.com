@@ -61,6 +61,7 @@ export default function JobIntake() {
         responsibilities: data.responsibilities || [],
         skills: data.skills || [],
         rawText: data.rawText || jobUrl,
+        url: jobUrl.trim(),
       };
       setParsed(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });

@@ -49,6 +49,7 @@ export interface JobDescription {
   responsibilities: string[];
   skills: string[];
   rawText: string;
+  url?: string;
 }
 
 export interface MatchResult {

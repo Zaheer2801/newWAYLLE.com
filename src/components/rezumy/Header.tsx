@@ -1,6 +1,7 @@
-import { FileText, ArrowLeft, LogOut, LayoutDashboard } from 'lucide-react';
+import { ArrowLeft, LogOut, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
+import proudcvLogo from '@/assets/proudcv-logo.png';
 
 const viewLabels: Record<string, string> = {
   dashboard: 'Resume Library',
@@ -29,9 +30,7 @@ export default function Header() {
             </Button>
           )}
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => setView('home')}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
-              <FileText className="h-5 w-5 text-primary-foreground" />
-            </div>
+            <img src={proudcvLogo} alt="ProudCV" className="h-9 w-9 rounded-lg" />
             <span className={`text-xl font-bold tracking-tight ${view === 'home' ? 'text-white' : 'text-foreground'}`}>ProudCV</span>
           </div>
         </div>
