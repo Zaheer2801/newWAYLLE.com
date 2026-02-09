@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { Resume, JobDescription, MatchResult, Suggestion, AppView } from '@/types/resume';
+import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView } from '@/types/resume';
 import { mockResumes, mockJobDescription, calculateMatches, generateMockSuggestions } from '@/data/mockData';
 
 interface AppContextType {
@@ -8,6 +8,7 @@ interface AppContextType {
   resumes: Resume[];
   addResume: (r: Resume) => void;
   deleteResume: (id: string) => void;
+  renameResume: (id: string, name: string) => void;
   currentJob: JobDescription | null;
   setCurrentJob: (j: JobDescription | null) => void;
   matchResults: MatchResult[];
@@ -25,6 +26,10 @@ interface AppContextType {
   currentScore: number;
   isAiLoading: boolean;
   setIsAiLoading: (v: boolean) => void;
+  pendingResumeData: ResumeContent | null;
+  pendingResumeFilename: string;
+  setPendingResume: (filename: string, data: ResumeContent) => void;
+  confirmResumeUpload: (filename: string, data: ResumeContent) => void;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -37,9 +42,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [isAiLoading, setIsAiLoading] = useState(false);
+  const [pendingResumeData, setPendingResumeData] = useState<ResumeContent | null>(null);
+  const [pendingResumeFilename, setPendingResumeFilename] = useState('');
 
   const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
   const deleteResume = useCallback((id: string) => setResumes((prev) => prev.filter((r) => r.id !== id)), []);
+  const renameResume = useCallback((id: string, name: string) => {
+    setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, filename: name } : r)));
+  }, []);
+
+  const setPendingResume = useCallback((filename: string, data: ResumeContent) => {
+    setPendingResumeFilename(filename);
+    setPendingResumeData(data);
+  }, []);
+
+  const confirmResumeUpload = useCallback((filename: string, data: ResumeContent) => {
+    const newResume: Resume = {
+      id: `resume-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      filename: filename || 'Untitled Resume',
+      uploadDate: new Date().toISOString().split('T')[0],
+      fileSize: '—',
+      lastModified: new Date().toISOString().split('T')[0],
+      content: data,
+    };
+    setResumes((prev) => [...prev, newResume]);
+    setPendingResumeData(null);
+    setPendingResumeFilename('');
+    setView('dashboard');
+  }, []);
 
   const runMatching = useCallback(() => {
     if (!currentJob) return;
@@ -87,12 +117,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider
       value={{
-        view, setView, resumes, addResume, deleteResume,
+        view, setView, resumes, addResume, deleteResume, renameResume,
         currentJob, setCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,
         generateOptimizations, acceptSuggestion, rejectSuggestion,
         acceptAll, resetSuggestions, getSelectedResume, currentScore,
         isAiLoading, setIsAiLoading,
+        pendingResumeData, pendingResumeFilename, setPendingResume, confirmResumeUpload,
       }}
     >
       {children}

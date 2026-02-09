@@ -1,39 +1,74 @@
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, Search, Trash2, Eye, Briefcase, Sparkles, Copy } from 'lucide-react';
+import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
 import { Resume } from '@/types/resume';
-import { mockResumes } from '@/data/mockData';
+import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
 export default function Dashboard() {
-  const { resumes, addResume, deleteResume, setView } = useApp();
+  const { resumes, addResume, deleteResume, renameResume, setView, setPendingResume, setIsAiLoading, isAiLoading } = useApp();
   const [search, setSearch] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameName, setRenameName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   const filtered = resumes.filter((r) => r.filename.toLowerCase().includes(search.toLowerCase()));
 
-  const handleUpload = (files: FileList | null) => {
-    if (!files) return;
-    Array.from(files).forEach((file) => {
-      const mockContent = mockResumes[Math.floor(Math.random() * mockResumes.length)].content;
-      const newResume: Resume = {
-        id: `resume-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        filename: file.name,
-        uploadDate: new Date().toISOString().split('T')[0],
-        fileSize: `${Math.round(file.size / 1024)} KB`,
-        lastModified: new Date().toISOString().split('T')[0],
-        content: { ...mockContent, name: file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ') },
+  const extractTextFromFile = async (file: File): Promise<string> => {
+    // Read file as text for simple text-based formats
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target?.result as string;
+        resolve(text || '');
       };
-      addResume(newResume);
+      reader.onerror = () => resolve('');
+      reader.readAsText(file);
     });
-    toast({ title: 'Resume uploaded', description: `${files.length} file(s) added to your library.` });
+  };
+
+  const handleUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0]; // Process one at a time for review
+
+    setIsAiLoading(true);
+    toast({ title: 'Extracting resume...', description: 'AI is parsing your resume content.' });
+
+    try {
+      const text = await extractTextFromFile(file);
+
+      if (!text || text.trim().length < 20) {
+        toast({ title: 'Could not read file', description: 'Please upload a readable PDF or DOCX, or paste the resume text.', variant: 'destructive' });
+        setIsAiLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase.functions.invoke('extract-resume', {
+        body: { text },
+      });
+
+      if (error || data?.error) {
+        toast({ title: 'Extraction failed', description: data?.error || error?.message || 'Try again.', variant: 'destructive' });
+        setIsAiLoading(false);
+        return;
+      }
+
+      const filename = file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ');
+      setPendingResume(filename, data);
+      setView('resume-review');
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message || 'Failed to extract resume.', variant: 'destructive' });
+    } finally {
+      setIsAiLoading(false);
+    }
   };
 
   return (
@@ -59,16 +94,28 @@ export default function Dashboard() {
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUpload(e.dataTransfer.files); }}
         onClick={() => fileRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-colors ${
+      className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-colors ${
           dragOver ? 'border-primary bg-accent' : 'border-border hover:border-primary/50 hover:bg-accent/50'
-        }`}
+        } ${isAiLoading ? 'pointer-events-none opacity-60' : ''}`}
       >
-        <Upload className="h-10 w-10 text-primary" />
-        <div className="text-center">
-          <p className="font-medium text-foreground">Drag & drop or click to upload</p>
-          <p className="text-sm text-muted-foreground">PDF, DOCX supported</p>
-        </div>
-        <input ref={fileRef} type="file" accept=".pdf,.docx,.doc" multiple className="hidden" onChange={(e) => handleUpload(e.target.files)} />
+        {isAiLoading ? (
+          <>
+            <Loader2 className="h-10 w-10 text-primary animate-spin" />
+            <div className="text-center">
+              <p className="font-medium text-foreground">Extracting resume with AI...</p>
+              <p className="text-sm text-muted-foreground">This may take a few seconds</p>
+            </div>
+          </>
+        ) : (
+          <>
+            <Upload className="h-10 w-10 text-primary" />
+            <div className="text-center">
+              <p className="font-medium text-foreground">Drag & drop or click to upload</p>
+              <p className="text-sm text-muted-foreground">PDF, DOCX supported</p>
+            </div>
+          </>
+        )}
+        <input ref={fileRef} type="file" accept=".pdf,.docx,.doc,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files)} />
       </div>
 
       {/* Resume Grid */}
@@ -97,6 +144,12 @@ export default function Dashboard() {
                     <Eye className="h-3.5 w-3.5" /> View
                   </Button>
                   <Button variant="ghost" size="sm" className="gap-1" onClick={() => {
+                    setRenameId(resume.id);
+                    setRenameName(resume.filename);
+                  }}>
+                    <Pencil className="h-3.5 w-3.5" /> Rename
+                  </Button>
+                  <Button variant="ghost" size="sm" className="gap-1" onClick={() => {
                     const copy: Resume = { ...resume, id: `resume-${Date.now()}`, filename: `Copy of ${resume.filename}` };
                     addResume(copy);
                   }}>
@@ -111,6 +164,26 @@ export default function Dashboard() {
           ))}
         </AnimatePresence>
       </div>
+
+      {/* Rename Dialog */}
+      <Dialog open={!!renameId} onOpenChange={(open) => { if (!open) setRenameId(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename Resume</DialogTitle>
+          </DialogHeader>
+          <Input value={renameName} onChange={(e) => setRenameName(e.target.value)} placeholder="Resume name" />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setRenameId(null)}>Cancel</Button>
+            <Button onClick={() => {
+              if (renameId && renameName.trim()) {
+                renameResume(renameId, renameName.trim());
+                setRenameId(null);
+                toast({ title: 'Renamed', description: 'Resume name updated.' });
+              }
+            }}>Save</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

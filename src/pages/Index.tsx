@@ -2,6 +2,7 @@ import { AppProvider, useApp } from '@/context/AppContext';
 import Header from '@/components/rezumy/Header';
 import Footer from '@/components/rezumy/Footer';
 import Dashboard from '@/components/rezumy/Dashboard';
+import ResumeReview from '@/components/rezumy/ResumeReview';
 import JobIntake from '@/components/rezumy/JobIntake';
 import MatchResults from '@/components/rezumy/MatchResults';
 import ResumeEditor from '@/components/rezumy/ResumeEditor';
@@ -24,6 +25,7 @@ function AppContent() {
             transition={{ duration: 0.2 }}
           >
             {view === 'dashboard' && <Dashboard />}
+            {view === 'resume-review' && <ResumeReview />}
             {view === 'job-intake' && <JobIntake />}
             {view === 'matching' && <MatchResults />}
             {view === 'editor' && <ResumeEditor />}
