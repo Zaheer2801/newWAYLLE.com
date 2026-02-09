@@ -49,7 +49,7 @@ export default function LandingPage() {
       <SplashCursor />
 
       {/* Hero Section */}
-      <section className="relative min-h-[70vh] flex items-center justify-center overflow-hidden bg-[hsl(220,25%,6%)]">
+      <section className="relative min-h-[60vh] sm:min-h-[70vh] flex items-center justify-center overflow-hidden bg-[hsl(220,25%,6%)]">
         <div className="absolute inset-0 overflow-hidden">
           <div className="landing-orb landing-orb-1" />
           <div className="landing-orb landing-orb-2" />
@@ -62,13 +62,13 @@ export default function LandingPage() {
           backgroundSize: '60px 60px',
         }} />
 
-        <div className="relative z-10 mx-auto max-w-4xl px-6 text-center">
+        <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 text-center">
           <motion.div
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
           >
-            <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl flex items-center justify-center gap-3 flex-wrap">
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
               <span className="text-white">Proud</span>
               <RotatingText
                 texts={['CV', 'Resume', 'Career', 'Future']}
@@ -84,7 +84,7 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.5, duration: 0.8 }}
-              className="mx-auto mt-6 max-w-lg text-lg text-white/50 leading-relaxed"
+              className="mx-auto mt-4 sm:mt-6 max-w-lg text-base sm:text-lg text-white/50 leading-relaxed px-2"
             >
               AI-powered resume tailoring for every job application.
             </motion.p>
@@ -93,13 +93,13 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.7, duration: 0.6 }}
-              className="mt-12"
+              className="mt-8 sm:mt-12"
             >
               <Button
                 size="lg"
                 onClick={handleGetStarted}
                 disabled={signingIn}
-                className="gap-2 px-12 text-base bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white border-0 shadow-xl shadow-emerald-500/20 h-14 rounded-xl"
+                className="gap-2 px-8 sm:px-12 text-base bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white border-0 shadow-xl shadow-emerald-500/20 h-12 sm:h-14 rounded-xl"
               >
                 {signingIn ? 'Signing in...' : session ? 'Go to Dashboard' : 'Get Started'}
                 <ArrowRight className="h-5 w-5" />
@@ -110,14 +110,14 @@ export default function LandingPage() {
       </section>
 
       {/* How It Works — Dynamic Tiles */}
-      <section className="relative py-16 bg-[hsl(220,25%,6%)]">
-        <div className="mx-auto max-w-5xl px-6">
+      <section className="relative py-12 sm:py-16 bg-[hsl(220,25%,6%)]">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="text-center text-3xl font-bold text-white sm:text-4xl mb-4"
+            className="text-center text-2xl font-bold text-white sm:text-3xl md:text-4xl mb-4"
           >
             How It Works
           </motion.h2>
@@ -126,7 +126,7 @@ export default function LandingPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-center text-white/40 mb-16 max-w-md mx-auto"
+            className="text-center text-white/40 mb-10 sm:mb-16 max-w-md mx-auto text-sm sm:text-base"
           >
             Four simple steps to land your dream job
           </motion.p>
@@ -167,14 +167,14 @@ export default function LandingPage() {
       </section>
 
       {/* Pricing Section */}
-      <section className="relative py-20 bg-[hsl(220,25%,6%)]">
-        <div className="mx-auto max-w-6xl px-6">
+      <section className="relative py-12 sm:py-20 bg-[hsl(220,25%,6%)]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="text-center text-3xl font-bold text-white sm:text-4xl mb-4"
+            className="text-center text-2xl font-bold text-white sm:text-3xl md:text-4xl mb-4"
           >
             Simple, Transparent Pricing
           </motion.h2>
@@ -183,7 +183,7 @@ export default function LandingPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-center text-white/40 mb-16 max-w-md mx-auto"
+            className="text-center text-white/40 mb-10 sm:mb-16 max-w-md mx-auto text-sm sm:text-base"
           >
             Start free, upgrade when you need more
           </motion.p>

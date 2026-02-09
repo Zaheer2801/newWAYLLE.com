@@ -332,26 +332,26 @@ export default function ResumePreview() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl p-4 md:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div className="mx-auto max-w-7xl p-3 sm:p-4 md:p-8">
+      <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => setView('editor')}>
+          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => setView('editor')}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h2 className="text-2xl font-bold text-foreground">Resume Preview</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-foreground">Resume Preview</h2>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Badge className="bg-success/10 text-success">{currentScore}% Match</Badge>
-          <Button onClick={handleSaveAndCreateAnother} className="gap-2">
-            <RefreshCw className="h-4 w-4" /> Save & Create Another
+          <Button onClick={handleSaveAndCreateAnother} size="sm" className="gap-2">
+            <RefreshCw className="h-4 w-4" /> <span className="hidden sm:inline">Save &</span> Create Another
           </Button>
-          <Button variant="outline" onClick={handleDownloadDOCX} className="gap-2">
+          <Button variant="outline" size="sm" onClick={handleDownloadDOCX} className="gap-1.5">
             <Download className="h-4 w-4" /> DOCX
           </Button>
-          <Button variant="outline" onClick={handleDownloadPDF} className="gap-2">
+          <Button variant="outline" size="sm" onClick={handleDownloadPDF} className="gap-1.5">
             <Download className="h-4 w-4" /> PDF
           </Button>
-          <Button variant="secondary" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-2">
+          <Button variant="secondary" size="sm" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-1.5">
             {isGeneratingCL ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
             {isGeneratingCL ? 'Generating...' : 'Cover Letter'}
           </Button>
@@ -362,7 +362,7 @@ export default function ResumePreview() {
         {/* Resume Card */}
         <div className="flex-1 space-y-6 lg:max-w-[65%]">
 
-      <Card ref={resumeRef} className="bg-card p-8 shadow-lg md:p-12">
+      <Card ref={resumeRef} className="bg-card p-5 sm:p-8 md:p-12 shadow-lg overflow-x-auto">
         <h1 className="text-center text-2xl font-bold text-foreground">{content.name}</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">
           {content.location} • {content.email} • {content.phone} • {content.linkedin}
