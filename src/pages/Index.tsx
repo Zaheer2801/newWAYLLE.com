@@ -9,6 +9,7 @@ import MatchResults from '@/components/rezumy/MatchResults';
 import ResumeEditor from '@/components/rezumy/ResumeEditor';
 import ResumePreview from '@/components/rezumy/ResumePreview';
 import HistoryDashboard from '@/components/rezumy/HistoryDashboard';
+import WaylleChat from '@/components/rezumy/WaylleChat';
 import Auth from '@/pages/Auth';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -33,6 +34,7 @@ export default function Index() {
           <LandingPage />
         </main>
         <Footer />
+        <WaylleChat />
       </div>
     );
   }
@@ -65,6 +67,7 @@ export default function Index() {
         </AnimatePresence>
       </main>
       <Footer />
+      <WaylleChat />
     </div>
   );
 }
