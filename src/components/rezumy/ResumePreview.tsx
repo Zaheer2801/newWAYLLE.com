@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileText, ArrowLeft, Loader2, Mail } from 'lucide-react';
+import { Download, FileText, ArrowLeft, Loader2, Mail, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +8,7 @@ import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import jsPDF from 'jspdf';
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle } from 'docx';
+import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 
 export default function ResumePreview() {
   const { getSelectedResume, suggestions, currentScore, setView, currentJob } = useApp();
@@ -17,6 +17,7 @@ export default function ResumePreview() {
   const resumeRef = useRef<HTMLDivElement>(null);
   const [coverLetter, setCoverLetter] = useState<string | null>(null);
   const [coverLetterOpen, setCoverLetterOpen] = useState(false);
+  const [coverLetterPreviewOpen, setCoverLetterPreviewOpen] = useState(false);
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
 
   if (!resume) return null;
@@ -48,20 +49,17 @@ export default function ResumePreview() {
       if (y + needed > 270) { doc.addPage(); y = 20; }
     };
 
-    // Name
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
     doc.text(content.name, pageWidth / 2, y, { align: 'center' });
     y += 7;
 
-    // Contact
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     const contactLine = [content.location, content.email, content.phone, content.linkedin].filter(Boolean).join(' • ');
     doc.text(contactLine, pageWidth / 2, y, { align: 'center' });
     y += 10;
 
-    // Section helper
     const addSection = (title: string) => {
       checkPage(12);
       doc.setFontSize(11);
@@ -74,7 +72,6 @@ export default function ResumePreview() {
       y += 6;
     };
 
-    // Summary
     addSection('Professional Summary');
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
@@ -83,7 +80,6 @@ export default function ResumePreview() {
     doc.text(summaryLines, margin, y);
     y += summaryLines.length * 5 + 4;
 
-    // Experience
     addSection('Professional Experience');
     content.experience.forEach((exp, expIdx) => {
       checkPage(15);
@@ -108,7 +104,6 @@ export default function ResumePreview() {
       y += 3;
     });
 
-    // Education
     addSection('Education');
     content.education.forEach((edu) => {
       checkPage(10);
@@ -123,7 +118,6 @@ export default function ResumePreview() {
       y += 7;
     });
 
-    // Skills
     addSection('Skills');
     content.skills.forEach((cat) => {
       checkPage(7);
@@ -137,7 +131,6 @@ export default function ResumePreview() {
       y += skillLines.length * 5 + 2;
     });
 
-    // Certifications
     if (content.certifications.length > 0) {
       addSection('Certifications');
       content.certifications.forEach((cert) => {
@@ -164,12 +157,10 @@ export default function ResumePreview() {
       });
 
     const children: any[] = [
-      // Name
       new Paragraph({
         children: [new TextRun({ text: content.name, bold: true, size: 36, font: 'Calibri' })],
         alignment: AlignmentType.CENTER,
       }),
-      // Contact
       new Paragraph({
         children: [new TextRun({
           text: [content.location, content.email, content.phone, content.linkedin].filter(Boolean).join(' • '),
@@ -178,13 +169,11 @@ export default function ResumePreview() {
         alignment: AlignmentType.CENTER,
         spacing: { after: 200 },
       }),
-      // Summary
       sectionTitle('Professional Summary'),
       new Paragraph({
         children: [new TextRun({ text: getSummaryText(), size: 20, font: 'Calibri' })],
         spacing: { after: 200 },
       }),
-      // Experience
       sectionTitle('Professional Experience'),
     ];
 
@@ -211,7 +200,6 @@ export default function ResumePreview() {
       });
     });
 
-    // Education
     children.push(sectionTitle('Education'));
     content.education.forEach((edu) => {
       children.push(
@@ -227,7 +215,6 @@ export default function ResumePreview() {
       );
     });
 
-    // Skills
     children.push(sectionTitle('Skills'));
     content.skills.forEach((cat) => {
       children.push(
@@ -240,7 +227,6 @@ export default function ResumePreview() {
       );
     });
 
-    // Certifications
     if (content.certifications.length > 0) {
       children.push(sectionTitle('Certifications'));
       content.certifications.forEach((cert) => {
@@ -297,7 +283,26 @@ export default function ResumePreview() {
     const lines = doc.splitTextToSize(coverLetter, usableWidth);
     doc.text(lines, margin, 25);
     doc.save(`${content.name.replace(/\s+/g, '_')}_Cover_Letter.pdf`);
-    toast({ title: 'Cover Letter Downloaded!' });
+    toast({ title: 'Cover Letter PDF Downloaded!' });
+  };
+
+  const downloadCoverLetterDOCX = async () => {
+    if (!coverLetter) return;
+    const paragraphs = coverLetter.split('\n').filter(Boolean).map(
+      (line) => new Paragraph({
+        children: [new TextRun({ text: line, size: 22, font: 'Calibri' })],
+        spacing: { after: 120 },
+      })
+    );
+    const docFile = new Document({ sections: [{ children: paragraphs }] });
+    const blob = await Packer.toBlob(docFile);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${content.name.replace(/\s+/g, '_')}_Cover_Letter.docx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: 'Cover Letter DOCX Downloaded!' });
   };
 
   return (
@@ -389,19 +394,48 @@ export default function ResumePreview() {
         )}
       </Card>
 
-      {/* Cover Letter Dialog */}
+      {/* Cover Letter Generation Dialog */}
       <Dialog open={coverLetterOpen} onOpenChange={setCoverLetterOpen}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Generated Cover Letter</DialogTitle>
           </DialogHeader>
           <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{coverLetter}</div>
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button variant="outline" onClick={() => { navigator.clipboard.writeText(coverLetter || ''); toast({ title: 'Copied to clipboard!' }); }}>
               Copy
             </Button>
+            <Button variant="outline" onClick={() => { setCoverLetterOpen(false); setCoverLetterPreviewOpen(true); }} className="gap-2">
+              <Eye className="h-4 w-4" /> Preview
+            </Button>
+            <Button variant="secondary" onClick={downloadCoverLetterDOCX} className="gap-2">
+              <Download className="h-4 w-4" /> DOCX
+            </Button>
             <Button onClick={downloadCoverLetterPDF} className="gap-2">
-              <Download className="h-4 w-4" /> Download PDF
+              <Download className="h-4 w-4" /> PDF
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cover Letter Preview Dialog */}
+      <Dialog open={coverLetterPreviewOpen} onOpenChange={setCoverLetterPreviewOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Cover Letter Preview</DialogTitle>
+          </DialogHeader>
+          <Card className="mx-auto max-w-[700px] bg-card p-8 shadow-lg md:p-12">
+            <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground font-serif">{coverLetter}</div>
+          </Card>
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => { setCoverLetterPreviewOpen(false); setCoverLetterOpen(true); }}>
+              Back
+            </Button>
+            <Button variant="secondary" onClick={downloadCoverLetterDOCX} className="gap-2">
+              <Download className="h-4 w-4" /> DOCX
+            </Button>
+            <Button onClick={downloadCoverLetterPDF} className="gap-2">
+              <Download className="h-4 w-4" /> PDF
             </Button>
           </div>
         </DialogContent>
