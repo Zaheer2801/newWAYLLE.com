@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileText, ArrowLeft, Loader2, Mail, Check, Pencil } from 'lucide-react';
+import { Download, FileText, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +11,7 @@ import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 
 export default function ResumePreview() {
-  const { getSelectedResume, suggestions, currentScore, setView, currentJob } = useApp();
+  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume } = useApp();
   const { toast } = useToast();
   const resume = getSelectedResume();
   const resumeRef = useRef<HTMLDivElement>(null);
@@ -306,6 +306,13 @@ export default function ResumePreview() {
     toast({ title: 'Cover Letter DOCX Downloaded!' });
   };
 
+  const handleSaveAndCreateAnother = async () => {
+    await saveTailoredResume();
+    toast({ title: 'Saved to history!', description: 'Your tailored resume has been recorded.' });
+    // Reset for a new flow
+    setView('dashboard');
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -393,6 +400,23 @@ export default function ResumePreview() {
             </ul>
           </div>
         )}
+      </Card>
+
+      {/* What's Next Section */}
+      <Card className="mx-auto max-w-[800px] p-8 text-center">
+        <Sparkles className="mx-auto h-10 w-10 text-primary" />
+        <h3 className="mt-4 text-xl font-bold text-foreground">Great work! What's next?</h3>
+        <p className="mt-2 text-muted-foreground">
+          Your tailored resume is ready. Save it to your history and start another application.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button onClick={handleSaveAndCreateAnother} className="gap-2">
+            <RefreshCw className="h-4 w-4" /> Save & Create Another
+          </Button>
+          <Button variant="outline" onClick={() => { saveTailoredResume(); setView('history'); }} className="gap-2">
+            <Clock className="h-4 w-4" /> Save & View History
+          </Button>
+        </div>
       </Card>
 
       {/* Cover Letter Generation Dialog */}

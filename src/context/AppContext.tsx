@@ -1,9 +1,12 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView } from '@/types/resume';
+import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord } from '@/types/resume';
 import { mockResumes, calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
+import type { Session } from '@supabase/supabase-js';
 
 interface AppContextType {
+  session: Session | null;
+  sessionLoading: boolean;
   view: AppView;
   setView: (v: AppView) => void;
   resumes: Resume[];
@@ -32,9 +35,13 @@ interface AppContextType {
   pendingResumeFilename: string;
   setPendingResume: (filename: string, data: ResumeContent) => void;
   confirmResumeUpload: (filename: string, data: ResumeContent) => void;
+  historyRecords: TailoredResumeRecord[];
+  historyLoading: boolean;
+  fetchHistory: () => Promise<void>;
+  saveTailoredResume: () => Promise<void>;
+  signOut: () => Promise<void>;
 }
 
-// Use globalThis to keep the same context reference across HMR updates
 const APP_CONTEXT_KEY = '__PROUDCV_APP_CONTEXT__' as const;
 if (!(globalThis as any)[APP_CONTEXT_KEY]) {
   (globalThis as any)[APP_CONTEXT_KEY] = createContext<AppContextType | null>(null);
@@ -42,6 +49,8 @@ if (!(globalThis as any)[APP_CONTEXT_KEY]) {
 const AppContext = (globalThis as any)[APP_CONTEXT_KEY] as React.Context<AppContextType | null>;
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
   const [view, setView] = useState<AppView>('home');
   const [resumes, setResumes] = useState<Resume[]>(mockResumes);
   const [currentJob, setCurrentJob] = useState<JobDescription | null>(null);
@@ -51,6 +60,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [pendingResumeData, setPendingResumeData] = useState<ResumeContent | null>(null);
   const [pendingResumeFilename, setPendingResumeFilename] = useState('');
+  const [historyRecords, setHistoryRecords] = useState<TailoredResumeRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // Session management
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      setSessionLoading(false);
+    });
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setSessionLoading(false);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    setView('home');
+  }, []);
 
   const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
   const deleteResume = useCallback((id: string) => setResumes((prev) => prev.filter((r) => r.id !== id)), []);
@@ -143,16 +172,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return Math.min(100, base + boost);
   })();
 
+  // History
+  const fetchHistory = useCallback(async () => {
+    if (!session) return;
+    setHistoryLoading(true);
+    try {
+      const { data, error } = await (supabase as any).from('tailored_resumes')
+        .select('*')
+        .order('tailored_date', { ascending: false });
+      if (!error && data) setHistoryRecords(data);
+    } catch (err) {
+      console.error('Failed to fetch history:', err);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [session]);
+
+  const saveTailoredResume = useCallback(async () => {
+    if (!session) return;
+    const resume = resumes.find((r) => r.id === selectedResumeId);
+    if (!resume || !currentJob) return;
+    const accepted = suggestions.filter((s) => s.status === 'accepted');
+    try {
+      await (supabase as any).from('tailored_resumes').insert({
+        user_id: session.user.id,
+        resume_name: resume.filename,
+        candidate_name: resume.content.name,
+        job_title: currentJob.title,
+        company: currentJob.company,
+        job_location: currentJob.location,
+        score: currentScore,
+        resume_content: resume.content,
+        job_description: currentJob,
+        accepted_suggestions: accepted,
+      });
+    } catch (err) {
+      console.error('Failed to save tailored resume:', err);
+    }
+  }, [session, resumes, selectedResumeId, currentJob, suggestions, currentScore]);
+
   return (
     <AppContext.Provider
       value={{
-        view, setView, resumes, addResume, deleteResume, renameResume,
+        session, sessionLoading, view, setView, resumes, addResume, deleteResume, renameResume,
         currentJob, setCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,
         generateOptimizations, acceptSuggestion, rejectSuggestion, editSuggestion,
         acceptAll, resetSuggestions, getSelectedResume, currentScore,
         isAiLoading, setIsAiLoading,
         pendingResumeData, pendingResumeFilename, setPendingResume, confirmResumeUpload,
+        historyRecords, historyLoading, fetchHistory, saveTailoredResume, signOut,
       }}
     >
       {children}

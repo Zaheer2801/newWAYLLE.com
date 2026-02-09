@@ -71,4 +71,19 @@ export interface Suggestion {
   status: 'pending' | 'accepted' | 'rejected';
 }
 
-export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview';
+export interface TailoredResumeRecord {
+  id: string;
+  resume_name: string;
+  candidate_name: string | null;
+  job_title: string;
+  company: string;
+  job_location: string | null;
+  score: number | null;
+  resume_content: ResumeContent | null;
+  job_description: JobDescription | null;
+  accepted_suggestions: Suggestion[] | null;
+  tailored_date: string;
+  created_at: string;
+}
+
+export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history';
