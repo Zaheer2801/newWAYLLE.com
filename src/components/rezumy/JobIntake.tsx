@@ -76,7 +76,7 @@ export default function JobIntake() {
   const handleContinue = () => {
     if (!parsed) return;
     setCurrentJob(parsed);
-    runMatching();
+    runMatching(parsed);
     setView('matching');
   };
 
