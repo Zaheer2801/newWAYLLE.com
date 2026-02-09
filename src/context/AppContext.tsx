@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView } from '@/types/resume';
 import { mockResumes, calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
@@ -33,7 +33,12 @@ interface AppContextType {
   confirmResumeUpload: (filename: string, data: ResumeContent) => void;
 }
 
-const AppContext = createContext<AppContextType | null>(null);
+// Use globalThis to keep the same context reference across HMR updates
+const APP_CONTEXT_KEY = '__REZUMY_APP_CONTEXT__' as const;
+if (!(globalThis as any)[APP_CONTEXT_KEY]) {
+  (globalThis as any)[APP_CONTEXT_KEY] = createContext<AppContextType | null>(null);
+}
+const AppContext = (globalThis as any)[APP_CONTEXT_KEY] as React.Context<AppContextType | null>;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<AppView>('dashboard');
