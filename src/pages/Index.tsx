@@ -1,4 +1,4 @@
-import { AppProvider, useApp } from '@/context/AppContext';
+import { useApp } from '@/context/AppContext';
 import Header from '@/components/rezumy/Header';
 import Footer from '@/components/rezumy/Footer';
 import Dashboard from '@/components/rezumy/Dashboard';
@@ -9,7 +9,7 @@ import ResumeEditor from '@/components/rezumy/ResumeEditor';
 import ResumePreview from '@/components/rezumy/ResumePreview';
 import { AnimatePresence, motion } from 'framer-motion';
 
-function AppContent() {
+export default function Index() {
   const { view } = useApp();
 
   return (
@@ -35,13 +35,5 @@ function AppContent() {
       </main>
       <Footer />
     </div>
-  );
-}
-
-export default function Index() {
-  return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
   );
 }
