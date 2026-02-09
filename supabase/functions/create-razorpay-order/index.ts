@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         amount: plan.amount,
         currency: plan.currency,
-        receipt: `proudcv_${userId}_${Date.now()}`,
+        receipt: `pcv_${Date.now()}`,
         notes: { user_id: userId, plan_id },
       }),
     })
