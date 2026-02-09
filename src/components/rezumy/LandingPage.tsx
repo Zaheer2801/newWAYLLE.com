@@ -45,7 +45,7 @@ export default function LandingPage() {
       <SplashCursor />
 
       {/* Hero Section */}
-      <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-[hsl(220,25%,6%)]">
+      <section className="relative min-h-[70vh] flex items-center justify-center overflow-hidden bg-[hsl(220,25%,6%)]">
         <div className="absolute inset-0 overflow-hidden">
           <div className="landing-orb landing-orb-1" />
           <div className="landing-orb landing-orb-2" />
@@ -64,11 +64,11 @@ export default function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
           >
-            <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl flex items-center justify-center gap-2 flex-wrap">
+            <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl flex items-center justify-center gap-3 flex-wrap">
               <span className="text-white">Proud</span>
               <RotatingText
                 texts={['CV', 'Resume', 'Career', 'Future']}
-                mainClassName="px-2 py-1 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent"
+                mainClassName="px-3 py-1 text-emerald-400 [&_.text-rotate-element]:text-emerald-400"
                 staggerFrom="last"
                 staggerDuration={0.025}
                 rotationInterval={2500}
@@ -106,7 +106,7 @@ export default function LandingPage() {
       </section>
 
       {/* How It Works — Dynamic Tiles */}
-      <section className="relative py-24 bg-[hsl(220,25%,6%)]">
+      <section className="relative py-16 bg-[hsl(220,25%,6%)]">
         <div className="mx-auto max-w-5xl px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
