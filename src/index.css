@@ -97,11 +97,33 @@
 @layer base {
   * {
     @apply border-border;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -moz-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  /* Prevent iOS input zoom */
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+
+  @media (min-width: 768px) {
+    input, textarea, select {
+      font-size: inherit !important;
+    }
   }
 }
 
@@ -134,6 +156,7 @@
   position: absolute;
   border-radius: 50%;
   filter: blur(80px);
+  -webkit-filter: blur(80px);
   opacity: 0.4;
   will-change: transform;
 }
@@ -168,6 +191,14 @@
   top: 20%;
   right: 20%;
   animation: orb-float-4 22s ease-in-out infinite;
+}
+
+/* Reduce orb sizes on mobile for performance */
+@media (max-width: 640px) {
+  .landing-orb-1 { width: 300px; height: 300px; }
+  .landing-orb-2 { width: 250px; height: 250px; }
+  .landing-orb-3 { width: 200px; height: 200px; }
+  .landing-orb-4 { width: 175px; height: 175px; }
 }
 
 @keyframes orb-float-1 {
