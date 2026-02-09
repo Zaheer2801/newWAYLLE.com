@@ -21,6 +21,7 @@ interface AppContextType {
   generateOptimizations: () => Promise<void>;
   acceptSuggestion: (id: string) => void;
   rejectSuggestion: (id: string) => void;
+  editSuggestion: (id: string, newText: string) => void;
   acceptAll: () => void;
   resetSuggestions: () => void;
   getSelectedResume: () => Resume | undefined;
@@ -117,6 +118,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: 'rejected' as const } : s)));
   }, []);
 
+  const editSuggestion = useCallback((id: string, newText: string) => {
+    setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, suggestedText: newText, status: 'accepted' as const } : s)));
+  }, []);
+
   const acceptAll = useCallback(() => {
     setSuggestions((prev) => prev.map((s) => ({ ...s, status: 'accepted' as const })));
   }, []);
@@ -144,7 +149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         view, setView, resumes, addResume, deleteResume, renameResume,
         currentJob, setCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,
-        generateOptimizations, acceptSuggestion, rejectSuggestion,
+        generateOptimizations, acceptSuggestion, rejectSuggestion, editSuggestion,
         acceptAll, resetSuggestions, getSelectedResume, currentScore,
         isAiLoading, setIsAiLoading,
         pendingResumeData, pendingResumeFilename, setPendingResume, confirmResumeUpload,

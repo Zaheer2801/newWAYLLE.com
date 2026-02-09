@@ -1,22 +1,26 @@
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Check, X, Undo, CheckCheck, RotateCcw, Eye, FileText } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Check, X, Undo, CheckCheck, RotateCcw, Eye, FileText, Pencil, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/context/AppContext';
 import { Suggestion } from '@/types/resume';
 import ScorePanel from './ScorePanel';
 
-function SuggestionLine({ suggestion, onAccept, onReject, onUndo }: {
+function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
   suggestion: Suggestion;
   onAccept: () => void;
   onReject: () => void;
   onUndo: () => void;
+  onEdit: (text: string) => void;
 }) {
   const isPending = suggestion.status === 'pending';
   const isAccepted = suggestion.status === 'accepted';
   const isRejected = suggestion.status === 'rejected';
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState(suggestion.suggestedText);
 
   return (
     <motion.div
@@ -32,34 +36,62 @@ function SuggestionLine({ suggestion, onAccept, onReject, onUndo }: {
           {suggestion.originalText}
         </p>
       )}
-      {(isPending || isAccepted) && (
-        <p className={`text-sm ${isAccepted ? 'font-medium text-foreground' : 'mt-2 text-success'}`}>
-          {isAccepted ? '' : '→ '}{suggestion.suggestedText}
-        </p>
+      {editing ? (
+        <div className="mt-2 space-y-2">
+          <Textarea
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            className="min-h-[80px] text-sm"
+          />
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => { onEdit(editText); setEditing(false); }} className="h-7 gap-1 text-xs">
+              <Check className="h-3 w-3" /> Save
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => { setEditText(suggestion.suggestedText); setEditing(false); }} className="h-7 text-xs">
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {(isPending || isAccepted) && (
+            <p className={`text-sm ${isAccepted ? 'font-medium text-foreground' : 'mt-2 text-success'}`}>
+              {isAccepted ? '' : '→ '}{suggestion.suggestedText}
+            </p>
+          )}
+          <div className="mt-2 flex gap-2">
+            {isPending && (
+              <>
+                <Button size="sm" variant="outline" onClick={onAccept} className="h-7 gap-1 text-xs text-success hover:bg-success/10">
+                  <Check className="h-3 w-3" /> Accept
+                </Button>
+                <Button size="sm" variant="outline" onClick={onReject} className="h-7 gap-1 text-xs text-destructive hover:bg-destructive/10">
+                  <X className="h-3 w-3" /> Reject
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => { setEditText(suggestion.suggestedText); setEditing(true); }} className="h-7 gap-1 text-xs text-primary hover:bg-primary/10">
+                  <Pencil className="h-3 w-3" /> Edit
+                </Button>
+              </>
+            )}
+            {!isPending && (
+              <>
+                <Button size="sm" variant="ghost" onClick={onUndo} className="h-7 gap-1 text-xs">
+                  <Undo className="h-3 w-3" /> Undo
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => { setEditText(suggestion.suggestedText); setEditing(true); }} className="h-7 gap-1 text-xs text-primary">
+                  <Pencil className="h-3 w-3" /> Edit
+                </Button>
+              </>
+            )}
+          </div>
+        </>
       )}
-      <div className="mt-2 flex gap-2">
-        {isPending && (
-          <>
-            <Button size="sm" variant="outline" onClick={onAccept} className="h-7 gap-1 text-xs text-success hover:bg-success/10">
-              <Check className="h-3 w-3" /> Accept
-            </Button>
-            <Button size="sm" variant="outline" onClick={onReject} className="h-7 gap-1 text-xs text-destructive hover:bg-destructive/10">
-              <X className="h-3 w-3" /> Reject
-            </Button>
-          </>
-        )}
-        {!isPending && (
-          <Button size="sm" variant="ghost" onClick={onUndo} className="h-7 gap-1 text-xs">
-            <Undo className="h-3 w-3" /> Undo
-          </Button>
-        )}
-      </div>
     </motion.div>
   );
 }
 
 export default function ResumeEditor() {
-  const { getSelectedResume, suggestions, acceptSuggestion, rejectSuggestion, acceptAll, resetSuggestions, setView, isAiLoading } = useApp();
+  const { getSelectedResume, suggestions, acceptSuggestion, rejectSuggestion, editSuggestion, acceptAll, resetSuggestions, setView, isAiLoading } = useApp();
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const resume = getSelectedResume();
 
@@ -78,17 +110,6 @@ export default function ResumeEditor() {
   const summarySuggestion = suggestions.find((s) => s.section === 'summary');
   const experienceSuggestions = suggestions.filter((s) => s.section === 'experience');
 
-  const handleUndo = (id: string) => {
-    // Reset to pending
-    const s = suggestions.find((x) => x.id === id);
-    if (s) {
-      if (s.status !== 'pending') {
-        // We need to go through context - for simplicity use accept/reject toggle
-        // Actually let's add a proper undo by resetting
-      }
-    }
-  };
-
   return (
     <div className="mx-auto max-w-7xl p-4 md:p-8">
       <div className="flex flex-col gap-6 lg:flex-row">
@@ -105,6 +126,9 @@ export default function ResumeEditor() {
               </Button>
               <Button size="sm" onClick={() => setView('preview')} className="gap-1">
                 <Eye className="h-4 w-4" /> Preview
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setView('preview')} className="gap-1">
+                <Download className="h-4 w-4" /> Download
               </Button>
             </div>
           </div>
@@ -128,6 +152,7 @@ export default function ResumeEditor() {
                   onAccept={() => acceptSuggestion(summarySuggestion.id)}
                   onReject={() => rejectSuggestion(summarySuggestion.id)}
                   onUndo={() => resetSuggestions()}
+                  onEdit={(text) => editSuggestion(summarySuggestion.id, text)}
                 />
               </div>
             )}
@@ -151,6 +176,7 @@ export default function ResumeEditor() {
                         onAccept={() => acceptSuggestion(sug.id)}
                         onReject={() => rejectSuggestion(sug.id)}
                         onUndo={() => resetSuggestions()}
+                        onEdit={(text) => editSuggestion(sug.id, text)}
                       />
                     );
                   }
