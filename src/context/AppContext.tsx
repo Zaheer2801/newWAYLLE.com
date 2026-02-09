@@ -12,7 +12,7 @@ interface AppContextType {
   currentJob: JobDescription | null;
   setCurrentJob: (j: JobDescription | null) => void;
   matchResults: MatchResult[];
-  runMatching: () => void;
+  runMatching: (jobOverride?: JobDescription | null) => void;
   selectedResumeId: string | null;
   selectResume: (id: string) => void;
   suggestions: Suggestion[];
@@ -71,9 +71,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setView('dashboard');
   }, []);
 
-  const runMatching = useCallback(() => {
-    if (!currentJob) return;
-    const results = calculateMatches(resumes, currentJob);
+  const runMatching = useCallback((jobOverride?: JobDescription | null) => {
+    const job = jobOverride ?? currentJob;
+    if (!job) return;
+    const results = calculateMatches(resumes, job);
     setMatchResults(results);
     if (results.length > 0) setSelectedResumeId(results[0].resumeId);
   }, [resumes, currentJob]);
