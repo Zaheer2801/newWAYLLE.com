@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Check, Crown, Sparkles, Loader2, Tag } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useApp } from '@/context/AppContext';
 
 declare global {
   interface Window {
@@ -44,7 +45,9 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
   const [loading, setLoading] = useState<string | null>(null);
   const [promoCode, setPromoCode] = useState('');
   const [promoApplied, setPromoApplied] = useState(false);
+  const [applyingPromo, setApplyingPromo] = useState(false);
   const { toast } = useToast();
+  const { setView, session } = useApp();
 
   const loadRazorpayScript = (): Promise<boolean> => {
     return new Promise((resolve) => {
@@ -147,14 +150,72 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
           <Button
             variant="outline"
             size="sm"
-            disabled={!promoCode.trim()}
-            onClick={() => {
-              // For now just mark as applied — backend validates
-              setPromoApplied(true);
-              toast({ title: 'Promo code will be applied at checkout' });
+            disabled={!promoCode.trim() || applyingPromo}
+            onClick={async () => {
+              if (!session) { toast({ title: 'Please sign in first', variant: 'destructive' }); return; }
+              setApplyingPromo(true);
+              try {
+                const code = promoCode.trim().toUpperCase();
+                const { data: promo, error } = await (supabase as any)
+                  .from('promo_codes')
+                  .select('*')
+                  .eq('code', code)
+                  .eq('is_active', true)
+                  .single();
+
+                if (error || !promo) {
+                  toast({ title: 'Invalid or expired promo code', variant: 'destructive' });
+                  return;
+                }
+                if (promo.max_uses > 0 && promo.times_used >= promo.max_uses) {
+                  toast({ title: 'This promo code has reached its usage limit', variant: 'destructive' });
+                  return;
+                }
+                if (promo.expires_at && new Date(promo.expires_at) < new Date()) {
+                  toast({ title: 'This promo code has expired', variant: 'destructive' });
+                  return;
+                }
+
+                // Apply extra resumes to subscription
+                if (promo.extra_resumes > 0) {
+                  const { data: sub } = await (supabase as any)
+                    .from('subscriptions')
+                    .select('*')
+                    .eq('user_id', session.user.id)
+                    .single();
+
+                  if (sub) {
+                    await (supabase as any).from('subscriptions').update({
+                      resume_limit: sub.resume_limit + promo.extra_resumes,
+                    }).eq('user_id', session.user.id);
+                  } else {
+                    await (supabase as any).from('subscriptions').insert({
+                      user_id: session.user.id,
+                      plan: 'promo',
+                      resume_limit: 10 + promo.extra_resumes,
+                      resumes_used: 0,
+                      status: 'active',
+                    });
+                  }
+                }
+
+                // Increment times_used
+                await (supabase as any).from('promo_codes').update({
+                  times_used: promo.times_used + 1,
+                }).eq('id', promo.id);
+
+                toast({ title: `Promo applied! +${promo.extra_resumes} resumes added.` });
+                onOpenChange(false);
+                onSuccess();
+                setView('dashboard');
+              } catch (err) {
+                toast({ title: 'Failed to apply promo code', variant: 'destructive' });
+              } finally {
+                setApplyingPromo(false);
+              }
             }}
           >
-            Apply
+            {applyingPromo ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
           </Button>
         </div>
         {promoApplied && (
