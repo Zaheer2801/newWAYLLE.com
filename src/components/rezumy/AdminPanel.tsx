@@ -9,8 +9,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import {
-  Users, FileText, Shield, Search, AlertTriangle, Ban, CheckCircle, ArrowLeft, Activity, Clock,
+  Users, FileText, Shield, Search, AlertTriangle, Ban, CheckCircle, ArrowLeft, Activity, Clock, Tag,
 } from 'lucide-react';
+import PromoCodesTab from './PromoCodesTab';
 
 interface UserRow {
   user_id: string;
@@ -268,6 +269,7 @@ export default function AdminPanel() {
         <TabsList>
           <TabsTrigger value="users" className="gap-2"><Users className="h-4 w-4" /> Users</TabsTrigger>
           <TabsTrigger value="activity" className="gap-2"><Activity className="h-4 w-4" /> Activity Logs</TabsTrigger>
+          <TabsTrigger value="promos" className="gap-2"><Tag className="h-4 w-4" /> Promo Codes</TabsTrigger>
         </TabsList>
 
         <TabsContent value="users">
@@ -415,6 +417,10 @@ export default function AdminPanel() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="promos">
+          <PromoCodesTab />
         </TabsContent>
       </Tabs>
     </div>
