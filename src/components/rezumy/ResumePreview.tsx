@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileText, ArrowLeft, Loader2, Mail, Eye } from 'lucide-react';
+import { Download, FileText, ArrowLeft, Loader2, Mail, Check, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +17,8 @@ export default function ResumePreview() {
   const resumeRef = useRef<HTMLDivElement>(null);
   const [coverLetter, setCoverLetter] = useState<string | null>(null);
   const [coverLetterOpen, setCoverLetterOpen] = useState(false);
-  const [coverLetterPreviewOpen, setCoverLetterPreviewOpen] = useState(false);
+  const [coverLetterEditing, setCoverLetterEditing] = useState(false);
+  const [coverLetterEditText, setCoverLetterEditText] = useState('');
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
 
   if (!resume) return null;
@@ -400,37 +401,33 @@ export default function ResumePreview() {
           <DialogHeader>
             <DialogTitle>Generated Cover Letter</DialogTitle>
           </DialogHeader>
-          <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{coverLetter}</div>
+          {coverLetterEditing ? (
+            <textarea
+              className="w-full min-h-[300px] rounded-lg border border-input bg-background p-4 text-sm leading-relaxed text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              value={coverLetterEditText}
+              onChange={(e) => setCoverLetterEditText(e.target.value)}
+            />
+          ) : (
+            <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{coverLetter}</div>
+          )}
           <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button variant="outline" onClick={() => { navigator.clipboard.writeText(coverLetter || ''); toast({ title: 'Copied to clipboard!' }); }}>
               Copy
             </Button>
-            <Button variant="outline" onClick={() => { setCoverLetterOpen(false); setCoverLetterPreviewOpen(true); }} className="gap-2">
-              <Eye className="h-4 w-4" /> Preview
-            </Button>
-            <Button variant="secondary" onClick={downloadCoverLetterDOCX} className="gap-2">
-              <Download className="h-4 w-4" /> DOCX
-            </Button>
-            <Button onClick={downloadCoverLetterPDF} className="gap-2">
-              <Download className="h-4 w-4" /> PDF
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Cover Letter Preview Dialog */}
-      <Dialog open={coverLetterPreviewOpen} onOpenChange={setCoverLetterPreviewOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Cover Letter Preview</DialogTitle>
-          </DialogHeader>
-          <Card className="mx-auto max-w-[700px] bg-card p-8 shadow-lg md:p-12">
-            <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground font-serif">{coverLetter}</div>
-          </Card>
-          <div className="flex flex-wrap justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => { setCoverLetterPreviewOpen(false); setCoverLetterOpen(true); }}>
-              Back
-            </Button>
+            {coverLetterEditing ? (
+              <>
+                <Button variant="outline" onClick={() => { setCoverLetterEditing(false); setCoverLetterEditText(coverLetter || ''); }}>
+                  Cancel
+                </Button>
+                <Button variant="secondary" onClick={() => { setCoverLetter(coverLetterEditText); setCoverLetterEditing(false); }} className="gap-2">
+                  <Check className="h-4 w-4" /> Save
+                </Button>
+              </>
+            ) : (
+              <Button variant="outline" onClick={() => { setCoverLetterEditText(coverLetter || ''); setCoverLetterEditing(true); }} className="gap-2">
+                <Pencil className="h-4 w-4" /> Edit
+              </Button>
+            )}
             <Button variant="secondary" onClick={downloadCoverLetterDOCX} className="gap-2">
               <Download className="h-4 w-4" /> DOCX
             </Button>

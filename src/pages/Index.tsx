@@ -1,6 +1,7 @@
 import { useApp } from '@/context/AppContext';
 import Header from '@/components/rezumy/Header';
 import Footer from '@/components/rezumy/Footer';
+import LandingPage from '@/components/rezumy/LandingPage';
 import Dashboard from '@/components/rezumy/Dashboard';
 import ResumeReview from '@/components/rezumy/ResumeReview';
 import JobIntake from '@/components/rezumy/JobIntake';
@@ -24,6 +25,7 @@ export default function Index() {
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2 }}
           >
+            {view === 'home' && <LandingPage />}
             {view === 'dashboard' && <Dashboard />}
             {view === 'resume-review' && <ResumeReview />}
             {view === 'job-intake' && <JobIntake />}
