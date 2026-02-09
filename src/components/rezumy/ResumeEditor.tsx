@@ -59,11 +59,21 @@ function SuggestionLine({ suggestion, onAccept, onReject, onUndo }: {
 }
 
 export default function ResumeEditor() {
-  const { getSelectedResume, suggestions, acceptSuggestion, rejectSuggestion, acceptAll, resetSuggestions, setView } = useApp();
+  const { getSelectedResume, suggestions, acceptSuggestion, rejectSuggestion, acceptAll, resetSuggestions, setView, isAiLoading } = useApp();
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const resume = getSelectedResume();
 
   if (!resume) return null;
+
+  if (isAiLoading) {
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <p className="text-lg font-medium text-foreground">AI is generating tailored suggestions...</p>
+        <p className="text-sm text-muted-foreground">Analyzing your resume against the job description</p>
+      </div>
+    );
+  }
 
   const summarySuggestion = suggestions.find((s) => s.section === 'summary');
   const experienceSuggestions = suggestions.filter((s) => s.section === 'experience');

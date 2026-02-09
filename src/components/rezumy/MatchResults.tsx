@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Trophy, ChevronRight, CheckCircle, XCircle } from 'lucide-react';
+import { Trophy, ChevronRight, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -7,14 +7,15 @@ import { Progress } from '@/components/ui/progress';
 import { useApp } from '@/context/AppContext';
 
 export default function MatchResults() {
-  const { resumes, matchResults, selectedResumeId, selectResume, generateOptimizations, setView } = useApp();
+  const { resumes, matchResults, selectedResumeId, selectResume, generateOptimizations, setView, isAiLoading } = useApp();
 
-  const handleOptimize = (id: string) => {
+  const handleOptimize = async (id: string) => {
     selectResume(id);
-    setTimeout(() => {
-      generateOptimizations();
-      setView('editor');
-    }, 0);
+    setView('editor');
+    // Small delay to ensure selectedResumeId is set
+    setTimeout(async () => {
+      await generateOptimizations();
+    }, 50);
   };
 
   return (
