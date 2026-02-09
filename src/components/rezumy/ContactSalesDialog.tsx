@@ -22,6 +22,10 @@ export default function ContactSalesDialog({ open, onOpenChange }: ContactSalesD
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!session) {
+      toast({ title: 'Please sign in first to submit a request', variant: 'destructive' });
+      return;
+    }
     if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
       toast({ title: 'Please fill in all required fields', variant: 'destructive' });
       return;
@@ -33,7 +37,7 @@ export default function ContactSalesDialog({ open, onOpenChange }: ContactSalesD
         email: form.email.trim(),
         company: form.company.trim() || null,
         message: form.message.trim(),
-        user_id: session?.user?.id || null,
+        user_id: session.user.id,
       });
       if (error) throw error;
       toast({ title: 'Message sent!', description: 'Our team will get back to you soon.' });
