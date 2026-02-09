@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowRight, Upload, Search, Sparkles, FileCheck } from 'lucide-react';
+import { ArrowRight, Upload, Search, Sparkles, FileCheck, Check, X, Crown, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { lovable } from '@/integrations/lovable/index';
@@ -161,6 +161,168 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Pricing Section */}
+      <section className="relative py-20 bg-[hsl(220,25%,6%)]">
+        <div className="mx-auto max-w-6xl px-6">
+          <motion.h2
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="text-center text-3xl font-bold text-white sm:text-4xl mb-4"
+          >
+            Simple, Transparent Pricing
+          </motion.h2>
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="text-center text-white/40 mb-16 max-w-md mx-auto"
+          >
+            Start free, upgrade when you need more
+          </motion.p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {/* Free */}
+            <PricingCard
+              delay={0}
+              name="Free"
+              price="₹0"
+              priceSub="forever"
+              features={[
+                { text: '10 AI-tailored resumes', included: true },
+                { text: 'Basic history', included: true },
+                { text: 'Excel export', included: false },
+                { text: 'Priority support', included: false },
+              ]}
+              cta="Get Started"
+              onCta={handleGetStarted}
+              ctaLoading={signingIn}
+            />
+
+            {/* Pro */}
+            <PricingCard
+              delay={0.1}
+              name="Pro"
+              price="₹229"
+              priceSub="$2.99"
+              features={[
+                { text: '50 AI-tailored resumes', included: true },
+                { text: 'Full history access', included: true },
+                { text: 'Excel export', included: true },
+                { text: 'Priority support', included: true },
+              ]}
+              cta="Get Started"
+              onCta={handleGetStarted}
+              ctaLoading={signingIn}
+            />
+
+            {/* Elite */}
+            <PricingCard
+              delay={0.2}
+              name="Elite"
+              price="₹449"
+              priceSub="$4.99"
+              popular
+              features={[
+                { text: '100 AI-tailored resumes', included: true },
+                { text: 'Full history access', included: true },
+                { text: 'Excel export', included: true },
+                { text: 'Priority support', included: true },
+              ]}
+              cta="Get Started"
+              onCta={handleGetStarted}
+              ctaLoading={signingIn}
+            />
+
+            {/* Enterprise */}
+            <PricingCard
+              delay={0.3}
+              name="Enterprise"
+              price="Custom"
+              priceSub="contact us"
+              features={[
+                { text: 'Unlimited resumes', included: true },
+                { text: 'Dedicated account manager', included: true },
+                { text: 'Custom integrations', included: true },
+                { text: 'SLA & onboarding', included: true },
+              ]}
+              cta="Contact Sales"
+              onCta={() => window.open('mailto:sales@proudcv.com', '_blank')}
+              isEnterprise
+            />
+          </div>
+        </div>
+      </section>
     </div>
+  );
+}
+
+/* ─── Pricing Card sub-component ─── */
+function PricingCard({
+  name, price, priceSub, features, cta, onCta, popular, isEnterprise, delay, ctaLoading,
+}: {
+  name: string;
+  price: string;
+  priceSub: string;
+  features: { text: string; included: boolean }[];
+  cta: string;
+  onCta: () => void;
+  popular?: boolean;
+  isEnterprise?: boolean;
+  delay: number;
+  ctaLoading?: boolean;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 40 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.5, delay, type: 'spring', stiffness: 120 }}
+      className={`relative rounded-2xl border p-6 flex flex-col ${
+        popular
+          ? 'border-emerald-500/60 bg-emerald-500/[0.06] shadow-lg shadow-emerald-500/10'
+          : 'border-white/10 bg-white/[0.03]'
+      }`}
+    >
+      {popular && (
+        <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-emerald-500 text-white text-xs font-semibold px-3 py-1 rounded-full flex items-center gap-1">
+          <Crown className="h-3 w-3" /> Best Value
+        </span>
+      )}
+      <h3 className="text-lg font-bold text-white">{name}</h3>
+      <div className="mt-3">
+        <span className="text-3xl font-extrabold text-white">{price}</span>
+        <span className="text-sm text-white/40 ml-2">/ {priceSub}</span>
+      </div>
+      <ul className="mt-5 space-y-3 flex-1">
+        {features.map((f) => (
+          <li key={f.text} className="flex items-center gap-2 text-sm">
+            {f.included ? (
+              <Check className="h-4 w-4 text-emerald-400 shrink-0" />
+            ) : (
+              <X className="h-4 w-4 text-white/20 shrink-0" />
+            )}
+            <span className={f.included ? 'text-white/70' : 'text-white/30'}>{f.text}</span>
+          </li>
+        ))}
+      </ul>
+      <Button
+        className={`mt-6 w-full ${
+          popular
+            ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
+            : isEnterprise
+              ? 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
+              : 'bg-white/5 hover:bg-white/10 text-white border border-white/10'
+        }`}
+        onClick={onCta}
+        disabled={ctaLoading}
+      >
+        {isEnterprise && <Mail className="h-4 w-4 mr-2" />}
+        {ctaLoading ? 'Signing in...' : cta}
+      </Button>
+    </motion.div>
   );
 }
