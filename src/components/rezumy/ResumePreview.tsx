@@ -325,10 +325,13 @@ export default function ResumePreview() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Badge className="bg-success/10 text-success">{currentScore}% Match</Badge>
+          <Button onClick={handleSaveAndCreateAnother} className="gap-2">
+            <RefreshCw className="h-4 w-4" /> Save & Create Another
+          </Button>
           <Button variant="outline" onClick={handleDownloadDOCX} className="gap-2">
             <Download className="h-4 w-4" /> DOCX
           </Button>
-          <Button onClick={handleDownloadPDF} className="gap-2">
+          <Button variant="outline" onClick={handleDownloadPDF} className="gap-2">
             <Download className="h-4 w-4" /> PDF
           </Button>
           <Button variant="secondary" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-2">

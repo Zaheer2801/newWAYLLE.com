@@ -201,6 +201,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         job_title: currentJob.title,
         company: currentJob.company,
         job_location: currentJob.location,
+        job_url: currentJob.url || '',
         score: currentScore,
         resume_content: resume.content,
         job_description: currentJob,
