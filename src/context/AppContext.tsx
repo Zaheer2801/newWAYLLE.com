@@ -1,0 +1,107 @@
+import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { Resume, JobDescription, MatchResult, Suggestion, AppView } from '@/types/resume';
+import { mockResumes, mockJobDescription, calculateMatches, generateMockSuggestions } from '@/data/mockData';
+
+interface AppContextType {
+  view: AppView;
+  setView: (v: AppView) => void;
+  resumes: Resume[];
+  addResume: (r: Resume) => void;
+  deleteResume: (id: string) => void;
+  currentJob: JobDescription | null;
+  setCurrentJob: (j: JobDescription | null) => void;
+  matchResults: MatchResult[];
+  runMatching: () => void;
+  selectedResumeId: string | null;
+  selectResume: (id: string) => void;
+  suggestions: Suggestion[];
+  setSuggestions: (s: Suggestion[]) => void;
+  generateOptimizations: () => void;
+  acceptSuggestion: (id: string) => void;
+  rejectSuggestion: (id: string) => void;
+  acceptAll: () => void;
+  resetSuggestions: () => void;
+  getSelectedResume: () => Resume | undefined;
+  currentScore: number;
+  isAiLoading: boolean;
+  setIsAiLoading: (v: boolean) => void;
+}
+
+const AppContext = createContext<AppContextType | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [view, setView] = useState<AppView>('dashboard');
+  const [resumes, setResumes] = useState<Resume[]>(mockResumes);
+  const [currentJob, setCurrentJob] = useState<JobDescription | null>(null);
+  const [matchResults, setMatchResults] = useState<MatchResult[]>([]);
+  const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [isAiLoading, setIsAiLoading] = useState(false);
+
+  const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
+  const deleteResume = useCallback((id: string) => setResumes((prev) => prev.filter((r) => r.id !== id)), []);
+
+  const runMatching = useCallback(() => {
+    if (!currentJob) return;
+    const results = calculateMatches(resumes, currentJob);
+    setMatchResults(results);
+    if (results.length > 0) setSelectedResumeId(results[0].resumeId);
+  }, [resumes, currentJob]);
+
+  const selectResume = useCallback((id: string) => setSelectedResumeId(id), []);
+
+  const generateOptimizations = useCallback(() => {
+    const resume = resumes.find((r) => r.id === selectedResumeId);
+    if (resume) setSuggestions(generateMockSuggestions(resume.content));
+  }, [resumes, selectedResumeId]);
+
+  const acceptSuggestion = useCallback((id: string) => {
+    setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: 'accepted' as const } : s)));
+  }, []);
+
+  const rejectSuggestion = useCallback((id: string) => {
+    setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: 'rejected' as const } : s)));
+  }, []);
+
+  const acceptAll = useCallback(() => {
+    setSuggestions((prev) => prev.map((s) => ({ ...s, status: 'accepted' as const })));
+  }, []);
+
+  const resetSuggestions = useCallback(() => {
+    setSuggestions((prev) => prev.map((s) => ({ ...s, status: 'pending' as const })));
+  }, []);
+
+  const getSelectedResume = useCallback(() => resumes.find((r) => r.id === selectedResumeId), [resumes, selectedResumeId]);
+
+  const currentScore = (() => {
+    const match = matchResults.find((m) => m.resumeId === selectedResumeId);
+    if (!match) return 0;
+    const base = match.score;
+    const accepted = suggestions.filter((s) => s.status === 'accepted').length;
+    const total = suggestions.length;
+    if (total === 0) return base;
+    const boost = Math.round((accepted / total) * (100 - base));
+    return Math.min(100, base + boost);
+  })();
+
+  return (
+    <AppContext.Provider
+      value={{
+        view, setView, resumes, addResume, deleteResume,
+        currentJob, setCurrentJob, matchResults, runMatching,
+        selectedResumeId, selectResume, suggestions, setSuggestions,
+        generateOptimizations, acceptSuggestion, rejectSuggestion,
+        acceptAll, resetSuggestions, getSelectedResume, currentScore,
+        isAiLoading, setIsAiLoading,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used within AppProvider');
+  return ctx;
+}
