@@ -14,7 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      tailored_resumes: {
+        Row: {
+          accepted_suggestions: Json | null
+          candidate_name: string | null
+          company: string
+          created_at: string
+          id: string
+          job_description: Json | null
+          job_location: string | null
+          job_title: string
+          resume_content: Json | null
+          resume_name: string
+          score: number | null
+          tailored_date: string
+          user_id: string
+        }
+        Insert: {
+          accepted_suggestions?: Json | null
+          candidate_name?: string | null
+          company: string
+          created_at?: string
+          id?: string
+          job_description?: Json | null
+          job_location?: string | null
+          job_title: string
+          resume_content?: Json | null
+          resume_name: string
+          score?: number | null
+          tailored_date?: string
+          user_id: string
+        }
+        Update: {
+          accepted_suggestions?: Json | null
+          candidate_name?: string | null
+          company?: string
+          created_at?: string
+          id?: string
+          job_description?: Json | null
+          job_location?: string | null
+          job_title?: string
+          resume_content?: Json | null
+          resume_name?: string
+          score?: number | null
+          tailored_date?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

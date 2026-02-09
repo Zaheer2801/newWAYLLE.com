@@ -8,10 +8,39 @@ import JobIntake from '@/components/rezumy/JobIntake';
 import MatchResults from '@/components/rezumy/MatchResults';
 import ResumeEditor from '@/components/rezumy/ResumeEditor';
 import ResumePreview from '@/components/rezumy/ResumePreview';
+import HistoryDashboard from '@/components/rezumy/HistoryDashboard';
+import Auth from '@/pages/Auth';
 import { AnimatePresence, motion } from 'framer-motion';
 
 export default function Index() {
-  const { view } = useApp();
+  const { view, session, sessionLoading } = useApp();
+
+  // Show loading while checking session
+  if (sessionLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  // Landing page is always accessible
+  if (view === 'home') {
+    return (
+      <div className="flex min-h-screen flex-col bg-background">
+        <Header />
+        <main className="flex-1">
+          <LandingPage />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  // All other views require authentication
+  if (!session) {
+    return <Auth />;
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -25,13 +54,13 @@ export default function Index() {
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2 }}
           >
-            {view === 'home' && <LandingPage />}
             {view === 'dashboard' && <Dashboard />}
             {view === 'resume-review' && <ResumeReview />}
             {view === 'job-intake' && <JobIntake />}
             {view === 'matching' && <MatchResults />}
             {view === 'editor' && <ResumeEditor />}
             {view === 'preview' && <ResumePreview />}
+            {view === 'history' && <HistoryDashboard />}
           </motion.div>
         </AnimatePresence>
       </main>
