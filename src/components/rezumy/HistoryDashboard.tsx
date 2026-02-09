@@ -57,11 +57,11 @@ export default function HistoryDashboard() {
       'Company': r.company,
       'Position Applied': r.job_title,
       'Location': r.job_location || '',
-      'Job Description URL': (r as any).job_url || '',
       'Type of Position': (r as any).position_type || '',
       'HR Contact': (r as any).hr_contact || '',
       'Match Score': r.score ? `${r.score}%` : '',
       'Resume Used': r.resume_name,
+      'Job Description URL': (r as any).job_url || '',
     }));
 
     const ws = XLSX.utils.json_to_sheet(rows);
