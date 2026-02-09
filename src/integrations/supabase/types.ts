@@ -20,10 +20,13 @@ export type Database = {
           candidate_name: string | null
           company: string
           created_at: string
+          hr_contact: string | null
           id: string
           job_description: Json | null
           job_location: string | null
           job_title: string
+          job_url: string | null
+          position_type: string | null
           resume_content: Json | null
           resume_name: string
           score: number | null
@@ -35,10 +38,13 @@ export type Database = {
           candidate_name?: string | null
           company: string
           created_at?: string
+          hr_contact?: string | null
           id?: string
           job_description?: Json | null
           job_location?: string | null
           job_title: string
+          job_url?: string | null
+          position_type?: string | null
           resume_content?: Json | null
           resume_name: string
           score?: number | null
@@ -50,10 +56,13 @@ export type Database = {
           candidate_name?: string | null
           company?: string
           created_at?: string
+          hr_contact?: string | null
           id?: string
           job_description?: Json | null
           job_location?: string | null
           job_title?: string
+          job_url?: string | null
+          position_type?: string | null
           resume_content?: Json | null
           resume_name?: string
           score?: number | null
