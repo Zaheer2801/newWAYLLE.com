@@ -40,7 +40,7 @@ export default function Header() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {view !== 'home' && <span className="text-sm font-medium text-muted-foreground hidden sm:block">{viewLabels[view]}</span>}
+          {view !== 'home' && view !== 'dashboard' && <span className="text-sm font-medium text-muted-foreground hidden sm:block">{viewLabels[view]}</span>}
 
           <Button
             variant="ghost"
