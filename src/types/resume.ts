@@ -71,4 +71,4 @@ export interface Suggestion {
   status: 'pending' | 'accepted' | 'rejected';
 }
 
-export type AppView = 'dashboard' | 'job-intake' | 'matching' | 'editor' | 'preview';
+export type AppView = 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview';
