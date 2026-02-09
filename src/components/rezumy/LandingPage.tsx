@@ -7,11 +7,15 @@ import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 import SplashCursor from '@/components/reactbits/SplashCursor';
 import RotatingText from '@/components/reactbits/RotatingText';
+import PricingDialog from '@/components/rezumy/PricingDialog';
+import ContactSalesDialog from '@/components/rezumy/ContactSalesDialog';
 
 export default function LandingPage() {
   const { setView, session } = useApp();
   const { toast } = useToast();
   const [signingIn, setSigningIn] = useState(false);
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
 
   const handleGetStarted = async () => {
     if (session) {
@@ -214,9 +218,13 @@ export default function LandingPage() {
                 { text: 'Excel export', included: true },
                 { text: 'Priority support', included: true },
               ]}
-              cta="Get Started"
-              onCta={handleGetStarted}
+              cta="Buy Pro"
+              onCta={async () => {
+                if (!session) { await handleGetStarted(); return; }
+                setPricingOpen(true);
+              }}
               ctaLoading={signingIn}
+              isPaid
             />
 
             {/* Elite */}
@@ -232,9 +240,13 @@ export default function LandingPage() {
                 { text: 'Excel export', included: true },
                 { text: 'Priority support', included: true },
               ]}
-              cta="Get Started"
-              onCta={handleGetStarted}
+              cta="Buy Elite"
+              onCta={async () => {
+                if (!session) { await handleGetStarted(); return; }
+                setPricingOpen(true);
+              }}
               ctaLoading={signingIn}
+              isPaid
             />
 
             {/* Enterprise */}
@@ -250,19 +262,22 @@ export default function LandingPage() {
                 { text: 'SLA & onboarding', included: true },
               ]}
               cta="Contact Sales"
-              onCta={() => window.open('mailto:sales@proudcv.com', '_blank')}
+              onCta={() => setContactOpen(true)}
               isEnterprise
             />
           </div>
         </div>
       </section>
+
+      <PricingDialog open={pricingOpen} onOpenChange={setPricingOpen} onSuccess={() => setPricingOpen(false)} />
+      <ContactSalesDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
   );
 }
 
 /* ─── Pricing Card sub-component ─── */
 function PricingCard({
-  name, price, priceSub, features, cta, onCta, popular, isEnterprise, delay, ctaLoading,
+  name, price, priceSub, features, cta, onCta, popular, isEnterprise, isPaid, delay, ctaLoading,
 }: {
   name: string;
   price: string;
@@ -272,6 +287,7 @@ function PricingCard({
   onCta: () => void;
   popular?: boolean;
   isEnterprise?: boolean;
+  isPaid?: boolean;
   delay: number;
   ctaLoading?: boolean;
 }) {
