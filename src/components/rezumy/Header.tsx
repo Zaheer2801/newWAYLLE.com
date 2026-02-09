@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/components/ThemeProvider';
 import proudcvLogo from '@/assets/proudcv-logo.png';
+import { FileText } from 'lucide-react';
 
 const viewLabels: Record<string, string> = {
   dashboard: 'Resume Library',
@@ -33,7 +34,9 @@ export default function Header() {
             </Button>
           )}
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => setView('home')}>
-            <img src={proudcvLogo} alt="ProudCV" className="h-9 w-9 rounded-lg" />
+            <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center">
+              <FileText className="h-5 w-5 text-white" />
+            </div>
             <span className={`text-xl font-bold tracking-tight ${isHome ? 'text-white' : 'text-foreground'}`}>ProudCV</span>
           </div>
         </div>
