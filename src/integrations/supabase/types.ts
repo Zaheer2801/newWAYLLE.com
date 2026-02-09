@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      promo_codes: {
+        Row: {
+          code: string
+          created_at: string
+          discount_percent: number
+          expires_at: string | null
+          extra_resumes: number
+          id: string
+          is_active: boolean
+          max_uses: number
+          times_used: number
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          discount_percent?: number
+          expires_at?: string | null
+          extra_resumes?: number
+          id?: string
+          is_active?: boolean
+          max_uses?: number
+          times_used?: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          discount_percent?: number
+          expires_at?: string | null
+          extra_resumes?: number
+          id?: string
+          is_active?: boolean
+          max_uses?: number
+          times_used?: number
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           amount_paid: number | null
