@@ -35,14 +35,14 @@ interface AppContextType {
 }
 
 // Use globalThis to keep the same context reference across HMR updates
-const APP_CONTEXT_KEY = '__REZUMY_APP_CONTEXT__' as const;
+const APP_CONTEXT_KEY = '__PROUDCV_APP_CONTEXT__' as const;
 if (!(globalThis as any)[APP_CONTEXT_KEY]) {
   (globalThis as any)[APP_CONTEXT_KEY] = createContext<AppContextType | null>(null);
 }
 const AppContext = (globalThis as any)[APP_CONTEXT_KEY] as React.Context<AppContextType | null>;
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [view, setView] = useState<AppView>('dashboard');
+  const [view, setView] = useState<AppView>('home');
   const [resumes, setResumes] = useState<Resume[]>(mockResumes);
   const [currentJob, setCurrentJob] = useState<JobDescription | null>(null);
   const [matchResults, setMatchResults] = useState<MatchResult[]>([]);
