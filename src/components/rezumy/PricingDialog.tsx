@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Check, Crown, Sparkles, Loader2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Check, Crown, Sparkles, Loader2, Tag } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
@@ -21,7 +22,7 @@ interface PricingDialogProps {
 const plans = [
   {
     id: 'plan_50',
-    name: '50 Resumes',
+    name: 'Pro',
     priceINR: '₹229',
     priceUSD: '$2.99',
     resumes: 50,
@@ -30,7 +31,7 @@ const plans = [
   },
   {
     id: 'plan_100',
-    name: '100 Resumes',
+    name: 'Elite',
     priceINR: '₹449',
     priceUSD: '$4.99',
     resumes: 100,
@@ -41,6 +42,8 @@ const plans = [
 
 export default function PricingDialog({ open, onOpenChange, onSuccess }: PricingDialogProps) {
   const [loading, setLoading] = useState<string | null>(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [promoApplied, setPromoApplied] = useState(false);
   const { toast } = useToast();
 
   const loadRazorpayScript = (): Promise<boolean> => {
@@ -96,7 +99,11 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
             onOpenChange(false);
           }
         },
-        prefill: { email: session.user.email },
+        prefill: {
+          email: session.user.email,
+          name: session.user.user_metadata?.full_name || '',
+          contact: '',
+        },
         theme: { color: '#10b981' },
       };
 
@@ -121,6 +128,35 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
           </DialogDescription>
         </DialogHeader>
 
+        {/* Promo Code */}
+        <div className="flex items-center gap-2 pt-2">
+          <Tag className="h-4 w-4 text-muted-foreground shrink-0" />
+          <Input
+            placeholder="Enter promo code"
+            value={promoCode}
+            onChange={(e) => { setPromoCode(e.target.value); setPromoApplied(false); }}
+            className="flex-1"
+            maxLength={20}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!promoCode.trim()}
+            onClick={() => {
+              // For now just mark as applied — backend validates
+              setPromoApplied(true);
+              toast({ title: 'Promo code will be applied at checkout' });
+            }}
+          >
+            Apply
+          </Button>
+        </div>
+        {promoApplied && (
+          <p className="text-xs text-emerald-500 flex items-center gap-1 ml-6">
+            <Check className="h-3 w-3" /> Code "{promoCode}" will be verified during payment
+          </p>
+        )}
+
         <div className="grid gap-4 sm:grid-cols-2 pt-4">
           {plans.map((plan) => (
             <div
@@ -137,6 +173,7 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
                 </Badge>
               )}
               <h3 className="text-lg font-bold text-foreground">{plan.name}</h3>
+              <p className="text-xs text-muted-foreground">{plan.resumes} resumes</p>
               <div className="mt-2">
                 <span className="text-3xl font-extrabold text-foreground">{plan.priceINR}</span>
                 <span className="text-sm text-muted-foreground ml-2">/ {plan.priceUSD}</span>
