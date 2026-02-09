@@ -75,6 +75,12 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
         return;
       }
 
+      // Close dialog BEFORE opening Razorpay to avoid focus trap conflict
+      onOpenChange(false);
+
+      // Small delay to let dialog unmount
+      await new Promise(r => setTimeout(r, 200));
+
       const options = {
         key: data.key_id,
         amount: data.amount,

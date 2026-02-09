@@ -9,6 +9,7 @@ import MatchResults from '@/components/rezumy/MatchResults';
 import ResumeEditor from '@/components/rezumy/ResumeEditor';
 import ResumePreview from '@/components/rezumy/ResumePreview';
 import HistoryDashboard from '@/components/rezumy/HistoryDashboard';
+import AdminPanel from '@/components/rezumy/AdminPanel';
 import WaylleChat from '@/components/rezumy/WaylleChat';
 import Auth from '@/pages/Auth';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -63,6 +64,7 @@ export default function Index() {
             {view === 'editor' && <ResumeEditor />}
             {view === 'preview' && <ResumePreview />}
             {view === 'history' && <HistoryDashboard />}
+            {view === 'admin' && <AdminPanel />}
           </motion.div>
         </AnimatePresence>
       </main>
