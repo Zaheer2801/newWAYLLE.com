@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, X } from 'lucide-react';
+import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useApp } from '@/context/AppContext';
 import { TailoredResumeRecord } from '@/types/resume';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
+import * as XLSX from 'xlsx';
 
 export default function HistoryDashboard() {
   const { historyRecords, historyLoading, fetchHistory, setView } = useApp();
+  const { toast } = useToast();
   const [previewRecord, setPreviewRecord] = useState<TailoredResumeRecord | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editFields, setEditFields] = useState({ job_url: '', position_type: '', hr_contact: '' });
 
   useEffect(() => {
     fetchHistory();
@@ -22,6 +30,53 @@ export default function HistoryDashboard() {
 
   const resumeContent = previewRecord?.resume_content as any;
 
+  const startEdit = (record: TailoredResumeRecord) => {
+    setEditingId(record.id);
+    setEditFields({
+      job_url: (record as any).job_url || '',
+      position_type: (record as any).position_type || '',
+      hr_contact: (record as any).hr_contact || '',
+    });
+  };
+
+  const saveEdit = async (id: string) => {
+    try {
+      await (supabase as any).from('tailored_resumes').update(editFields).eq('id', id);
+      setEditingId(null);
+      await fetchHistory();
+      toast({ title: 'Updated!' });
+    } catch {
+      toast({ title: 'Failed to update', variant: 'destructive' });
+    }
+  };
+
+  const exportToExcel = () => {
+    const rows = historyRecords.map((r, i) => ({
+      'S.No': i + 1,
+      'Date': new Date(r.tailored_date).toLocaleDateString(),
+      'Company': r.company,
+      'Position Applied': r.job_title,
+      'Location': r.job_location || '',
+      'Job Description URL': (r as any).job_url || '',
+      'Type of Position': (r as any).position_type || '',
+      'HR Contact': (r as any).hr_contact || '',
+      'Match Score': r.score ? `${r.score}%` : '',
+      'Resume Used': r.resume_name,
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    // Auto-width columns
+    const colWidths = Object.keys(rows[0] || {}).map(key => ({
+      wch: Math.max(key.length, ...rows.map(r => String((r as any)[key] || '').length)) + 2
+    }));
+    ws['!cols'] = colWidths;
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Applications');
+    XLSX.writeFile(wb, `ProudCV_Applications_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast({ title: 'Excel exported!' });
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-8 p-4 md:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -29,9 +84,16 @@ export default function HistoryDashboard() {
           <h1 className="text-3xl font-bold text-foreground">Application History</h1>
           <p className="mt-1 text-muted-foreground">Track all your tailored resumes and applications</p>
         </div>
-        <Button onClick={() => setView('dashboard')} className="gap-2">
-          <FileText className="h-4 w-4" /> Create New Resume
-        </Button>
+        <div className="flex gap-2">
+          {historyRecords.length > 0 && (
+            <Button variant="outline" onClick={exportToExcel} className="gap-2">
+              <Download className="h-4 w-4" /> Export Excel
+            </Button>
+          )}
+          <Button onClick={() => setView('dashboard')} className="gap-2">
+            <FileText className="h-4 w-4" /> Create New Resume
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -78,35 +140,90 @@ export default function HistoryDashboard() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
             >
-              <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between transition-shadow hover:shadow-md">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent">
-                    <Briefcase className="h-5 w-5 text-primary" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-semibold text-foreground truncate">{record.job_title}</h3>
-                    <p className="text-sm text-muted-foreground">{record.company}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      {record.job_location && (
-                        <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {record.job_location}</span>
-                      )}
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" /> {new Date(record.tailored_date).toLocaleDateString()}
-                      </span>
+              <Card className="p-5 transition-shadow hover:shadow-md">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-4">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent">
+                      <Briefcase className="h-5 w-5 text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-foreground truncate">{record.job_title}</h3>
+                      <p className="text-sm text-muted-foreground">{record.company}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {record.job_location && (
+                          <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {record.job_location}</span>
+                        )}
+                        <span className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3" /> {new Date(record.tailored_date).toLocaleDateString()}
+                        </span>
+                        {(record as any).position_type && (
+                          <Badge variant="outline" className="text-xs">{(record as any).position_type}</Badge>
+                        )}
+                      </div>
                     </div>
                   </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary" className="text-xs">{record.resume_name}</Badge>
+                    {record.score != null && (
+                      <Badge className={`${record.score >= 70 ? 'bg-emerald-500/10 text-emerald-600' : record.score >= 40 ? 'bg-amber-500/10 text-amber-600' : 'bg-red-500/10 text-red-600'}`}>
+                        {record.score}% Match
+                      </Badge>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => startEdit(record)} className="gap-1">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setPreviewRecord(record)} className="gap-1">
+                      <Eye className="h-3.5 w-3.5" /> Preview
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <Badge variant="secondary" className="text-xs">{record.resume_name}</Badge>
-                  {record.score != null && (
-                    <Badge className={`${record.score >= 70 ? 'bg-emerald-500/10 text-emerald-600' : record.score >= 40 ? 'bg-amber-500/10 text-amber-600' : 'bg-red-500/10 text-red-600'}`}>
-                      {record.score}% Match
-                    </Badge>
-                  )}
-                  <Button size="sm" variant="outline" onClick={() => setPreviewRecord(record)} className="gap-1">
-                    <Eye className="h-3.5 w-3.5" /> Preview
-                  </Button>
-                </div>
+
+                {/* Inline edit fields */}
+                {editingId === record.id && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-3 border-t pt-4">
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground">Job URL</label>
+                      <Input
+                        placeholder="https://..."
+                        value={editFields.job_url}
+                        onChange={(e) => setEditFields(f => ({ ...f, job_url: e.target.value }))}
+                        className="mt-1 h-8 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground">Position Type</label>
+                      <Select value={editFields.position_type} onValueChange={(v) => setEditFields(f => ({ ...f, position_type: v }))}>
+                        <SelectTrigger className="mt-1 h-8 text-sm">
+                          <SelectValue placeholder="Select type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Full-time">Full-time</SelectItem>
+                          <SelectItem value="Part-time">Part-time</SelectItem>
+                          <SelectItem value="Contract">Contract</SelectItem>
+                          <SelectItem value="Internship">Internship</SelectItem>
+                          <SelectItem value="Freelance">Freelance</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground">HR Contact</label>
+                      <Input
+                        placeholder="Name / Email / Phone"
+                        value={editFields.hr_contact}
+                        onChange={(e) => setEditFields(f => ({ ...f, hr_contact: e.target.value }))}
+                        className="mt-1 h-8 text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-3 flex gap-2 justify-end">
+                      <Button size="sm" variant="ghost" onClick={() => setEditingId(null)} className="h-7 gap-1 text-xs">
+                        <X className="h-3 w-3" /> Cancel
+                      </Button>
+                      <Button size="sm" onClick={() => saveEdit(record.id)} className="h-7 gap-1 text-xs">
+                        <Check className="h-3 w-3" /> Save
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </Card>
             </motion.div>
           ))}
