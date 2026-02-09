@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
+import ScorePanel from './ScorePanel';
 import { supabase } from '@/integrations/supabase/client';
 import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
@@ -314,8 +315,8 @@ export default function ResumePreview() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-7xl p-4 md:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => setView('editor')}>
             <ArrowLeft className="h-5 w-5" />
@@ -337,7 +338,11 @@ export default function ResumePreview() {
         </div>
       </div>
 
-      <Card ref={resumeRef} className="mx-auto max-w-[800px] bg-card p-8 shadow-lg md:p-12">
+      <div className="flex flex-col gap-6 lg:flex-row">
+        {/* Resume Card */}
+        <div className="flex-1 space-y-6 lg:max-w-[65%]">
+
+      <Card ref={resumeRef} className="bg-card p-8 shadow-lg md:p-12">
         <h1 className="text-center text-2xl font-bold text-foreground">{content.name}</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">
           {content.location} • {content.email} • {content.phone} • {content.linkedin}
@@ -403,7 +408,7 @@ export default function ResumePreview() {
       </Card>
 
       {/* What's Next Section */}
-      <Card className="mx-auto max-w-[800px] p-8 text-center">
+      <Card className="p-8 text-center">
         <Sparkles className="mx-auto h-10 w-10 text-primary" />
         <h3 className="mt-4 text-xl font-bold text-foreground">Great work! What's next?</h3>
         <p className="mt-2 text-muted-foreground">
@@ -418,6 +423,13 @@ export default function ResumePreview() {
           </Button>
         </div>
       </Card>
+      </div>
+
+        {/* Score Panel - Right */}
+        <div className="lg:sticky lg:top-24 lg:w-[35%] lg:self-start">
+          <ScorePanel />
+        </div>
+      </div>
 
       {/* Cover Letter Generation Dialog */}
       <Dialog open={coverLetterOpen} onOpenChange={setCoverLetterOpen}>
