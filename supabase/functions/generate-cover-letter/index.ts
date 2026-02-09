@@ -12,6 +12,8 @@ serve(async (req) => {
   try {
     const { resume, job } = await req.json();
 
+    const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
     const prompt = `You are a professional cover letter writer. Write a compelling, tailored cover letter for the following candidate applying to the specified job.
 
 CANDIDATE INFO:
@@ -34,7 +36,15 @@ Location: ${job.location}
 Requirements: ${job.requirements.join(', ')}
 Skills needed: ${job.skills.join(', ')}
 
-Write a professional cover letter (3-4 paragraphs). Include today's date, proper formatting with sender/recipient info. Be specific about how the candidate's experience matches the job requirements. Return ONLY the cover letter text, no extra commentary.`;
+CRITICAL FORMATTING RULES:
+- Use the candidate's ACTUAL name "${resume.name}" — do NOT write "[Your Name]" or any placeholder.
+- Use the ACTUAL date "${today}" — do NOT write "[Date]" or any placeholder.
+- Use the candidate's ACTUAL contact info (email: ${resume.email}, phone: ${resume.phone}, location: ${resume.location}).
+- For the company address, if not known, simply write "${job.company}" and "${job.location}" — do NOT write "[Company Address, if known, otherwise Omit]" or any bracketed placeholder.
+- Address the letter to "${job.company} Hiring Team" — do NOT use "[Hiring Manager]" or any placeholder.
+- Do NOT include ANY text in square brackets like [Your Name], [Date], [Company Address], etc.
+
+Write a professional cover letter (3-4 paragraphs). Be specific about how the candidate's experience matches the job requirements. Return ONLY the cover letter text, no extra commentary.`;
 
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
     console.log("API key present:", !!apiKey);

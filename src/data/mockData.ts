@@ -157,32 +157,43 @@ Skills: React, TypeScript, Node.js, AWS, Docker, PostgreSQL, GraphQL`,
 };
 
 export function calculateMatches(resumes: Resume[], job: JobDescription): MatchResult[] {
+  // Normalize text for matching - handles multi-word skills and case
+  const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s\/\-\+\.#]/g, '');
+
   return resumes
     .map((resume) => {
-      const resumeText = [
+      const resumeText = normalize([
         resume.content.summary,
         ...resume.content.experience.flatMap((e) => [e.title, e.company, ...e.bullets]),
         ...resume.content.skills.flatMap((s) => s.skills),
         ...resume.content.certifications,
-      ]
+        ...resume.content.education.map((e) => `${e.degree} ${e.university}`),
+      ].join(' '));
+
+      // Skills matching - case insensitive, handles multi-word skills
+      const matchedSkills = job.skills.filter((s) => resumeText.includes(normalize(s)));
+      const missingSkills = job.skills.filter((s) => !resumeText.includes(normalize(s)));
+      const skillsMatch = job.skills.length > 0 ? Math.round((matchedSkills.length / job.skills.length) * 100) : 0;
+
+      // Experience match - compare job title words against resume titles dynamically
+      const jobTitleWords = normalize(job.title).split(/\s+/).filter(w => w.length > 2);
+      const resumeTitles = resume.content.experience.map(e => normalize(e.title));
+      const titleMatchCount = jobTitleWords.filter(w => resumeTitles.some(t => t.includes(w))).length;
+      const experienceMatch = jobTitleWords.length > 0
+        ? Math.round((titleMatchCount / jobTitleWords.length) * 100)
+        : 50;
+
+      // Keyword density - match requirement phrases and responsibilities
+      const allRequirements = [...(job.requirements || []), ...(job.responsibilities || [])];
+      const significantWords = allRequirements
         .join(' ')
-        .toLowerCase();
-
-      const matchedSkills = job.skills.filter((s) => resumeText.includes(s.toLowerCase()));
-      const missingSkills = job.skills.filter((s) => !resumeText.includes(s.toLowerCase()));
-      const skillsMatch = Math.round((matchedSkills.length / job.skills.length) * 100);
-
-      const hasRelevantTitle = resume.content.experience.some((e) =>
-        e.title.toLowerCase().includes('software') || e.title.toLowerCase().includes('engineer')
-      );
-      const experienceMatch = hasRelevantTitle ? 85 : 30;
-
-      const keywordCount = job.requirements.reduce((count, req) => {
-        const words = req.toLowerCase().split(/\s+/);
-        return count + words.filter((w) => resumeText.includes(w)).length;
-      }, 0);
-      const totalWords = job.requirements.join(' ').split(/\s+/).length;
-      const keywordDensity = Math.round((keywordCount / totalWords) * 100);
+        .split(/\s+/)
+        .map(w => normalize(w))
+        .filter(w => w.length > 3); // skip short words like "and", "the", "or"
+      const matchedWords = significantWords.filter(w => resumeText.includes(w));
+      const keywordDensity = significantWords.length > 0
+        ? Math.round((matchedWords.length / significantWords.length) * 100)
+        : 0;
 
       const score = Math.round(skillsMatch * 0.4 + experienceMatch * 0.35 + keywordDensity * 0.25);
 

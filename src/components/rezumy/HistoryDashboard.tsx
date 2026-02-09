@@ -1,13 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight } from 'lucide-react';
+import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
+import { TailoredResumeRecord } from '@/types/resume';
 
 export default function HistoryDashboard() {
   const { historyRecords, historyLoading, fetchHistory, setView } = useApp();
+  const [previewRecord, setPreviewRecord] = useState<TailoredResumeRecord | null>(null);
 
   useEffect(() => {
     fetchHistory();
@@ -16,6 +19,8 @@ export default function HistoryDashboard() {
   const totalResumes = historyRecords.length;
   const avgScore = totalResumes > 0 ? Math.round(historyRecords.reduce((sum, r) => sum + (r.score || 0), 0) / totalResumes) : 0;
   const uniqueCompanies = new Set(historyRecords.map((r) => r.company)).size;
+
+  const resumeContent = previewRecord?.resume_content as any;
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 p-4 md:p-8">
@@ -98,12 +103,105 @@ export default function HistoryDashboard() {
                       {record.score}% Match
                     </Badge>
                   )}
+                  <Button size="sm" variant="outline" onClick={() => setPreviewRecord(record)} className="gap-1">
+                    <Eye className="h-3.5 w-3.5" /> Preview
+                  </Button>
                 </div>
               </Card>
             </motion.div>
           ))}
         </div>
       )}
+
+      {/* Resume Preview Dialog */}
+      <Dialog open={!!previewRecord} onOpenChange={(open) => !open && setPreviewRecord(null)}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              <span>{previewRecord?.job_title} — {previewRecord?.company}</span>
+              {previewRecord?.score != null && (
+                <Badge className="bg-emerald-500/10 text-emerald-600">{previewRecord.score}% Match</Badge>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          {resumeContent && (
+            <div className="space-y-5 pt-2">
+              <div className="text-center">
+                <h2 className="text-xl font-bold text-foreground">{resumeContent.name}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {[resumeContent.location, resumeContent.email, resumeContent.phone, resumeContent.linkedin].filter(Boolean).join(' • ')}
+                </p>
+              </div>
+
+              {resumeContent.summary && (
+                <div>
+                  <h3 className="border-b-2 border-primary pb-1 text-xs font-bold uppercase tracking-wider text-foreground">Professional Summary</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-foreground">{resumeContent.summary}</p>
+                </div>
+              )}
+
+              {resumeContent.experience?.length > 0 && (
+                <div>
+                  <h3 className="border-b-2 border-primary pb-1 text-xs font-bold uppercase tracking-wider text-foreground">Professional Experience</h3>
+                  {resumeContent.experience.map((exp: any, i: number) => (
+                    <div key={i} className="mt-3">
+                      <div className="flex items-baseline justify-between">
+                        <h4 className="font-semibold text-foreground">{exp.title}</h4>
+                        <span className="text-xs text-muted-foreground">{exp.dateRange}</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground">{exp.company} | {exp.location}</p>
+                      <ul className="mt-1.5 space-y-0.5">
+                        {exp.bullets?.map((b: string, j: number) => (
+                          <li key={j} className="text-sm text-foreground">• {b}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {resumeContent.education?.length > 0 && (
+                <div>
+                  <h3 className="border-b-2 border-primary pb-1 text-xs font-bold uppercase tracking-wider text-foreground">Education</h3>
+                  {resumeContent.education.map((edu: any, i: number) => (
+                    <div key={i} className="mt-2 flex items-baseline justify-between">
+                      <div>
+                        <h4 className="font-semibold text-foreground">{edu.degree}</h4>
+                        <p className="text-sm text-muted-foreground">{edu.university} • {edu.location}</p>
+                      </div>
+                      <span className="text-xs text-muted-foreground">{edu.year}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {resumeContent.skills?.length > 0 && (
+                <div>
+                  <h3 className="border-b-2 border-primary pb-1 text-xs font-bold uppercase tracking-wider text-foreground">Skills</h3>
+                  <div className="mt-2 space-y-1">
+                    {resumeContent.skills.map((cat: any) => (
+                      <p key={cat.category} className="text-sm text-foreground">
+                        <span className="font-medium">{cat.category}:</span> {cat.skills?.join(', ')}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {resumeContent.certifications?.length > 0 && (
+                <div>
+                  <h3 className="border-b-2 border-primary pb-1 text-xs font-bold uppercase tracking-wider text-foreground">Certifications</h3>
+                  <ul className="mt-2 space-y-0.5">
+                    {resumeContent.certifications.map((cert: string, i: number) => (
+                      <li key={i} className="text-sm text-foreground">• {cert}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
