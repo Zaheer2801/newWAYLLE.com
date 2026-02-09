@@ -10,6 +10,11 @@ import { useApp } from '@/context/AppContext';
 import { Resume } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import * as pdfjsLib from 'pdfjs-dist';
+import mammoth from 'mammoth';
+
+// Set up PDF.js worker
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs`;
 
 export default function Dashboard() {
   const { resumes, addResume, deleteResume, renameResume, setView, setPendingResume, setIsAiLoading, isAiLoading } = useApp();
@@ -23,13 +28,32 @@ export default function Dashboard() {
   const filtered = resumes.filter((r) => r.filename.toLowerCase().includes(search.toLowerCase()));
 
   const extractTextFromFile = async (file: File): Promise<string> => {
-    // Read file as text for simple text-based formats
+    const ext = file.name.split('.').pop()?.toLowerCase();
+
+    // PDF extraction
+    if (ext === 'pdf') {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const pages: string[] = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        pages.push(content.items.map((item: any) => item.str).join(' '));
+      }
+      return pages.join('\n\n');
+    }
+
+    // DOCX extraction
+    if (ext === 'docx' || ext === 'doc') {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      return result.value;
+    }
+
+    // Fallback: plain text
     return new Promise((resolve) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        resolve(text || '');
-      };
+      reader.onload = (e) => resolve((e.target?.result as string) || '');
       reader.onerror = () => resolve('');
       reader.readAsText(file);
     });
