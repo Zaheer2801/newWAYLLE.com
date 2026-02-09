@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect, Rea
 import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord } from '@/types/resume';
 import { mockResumes, calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
+import { logActivity } from '@/lib/activityLogger';
 import type { Session } from '@supabase/supabase-js';
 
 interface AppContextType {
@@ -68,6 +69,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       setSessionLoading(false);
+      if (_event === 'SIGNED_IN' && session) {
+        logActivity('signed_in');
+      }
     });
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
@@ -77,12 +81,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await logActivity('signed_out');
     await supabase.auth.signOut();
     setView('home');
   }, []);
 
   const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
-  const deleteResume = useCallback((id: string) => setResumes((prev) => prev.filter((r) => r.id !== id)), []);
+  const deleteResume = useCallback((id: string) => {
+    setResumes((prev) => prev.filter((r) => r.id !== id));
+    logActivity('resume_deleted', { resumeId: id });
+  }, []);
   const renameResume = useCallback((id: string, name: string) => {
     setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, filename: name } : r)));
   }, []);
@@ -105,6 +113,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPendingResumeData(null);
     setPendingResumeFilename('');
     setView('dashboard');
+    logActivity('resume_uploaded', { filename });
   }, []);
 
   const runMatching = useCallback((jobOverride?: JobDescription | null) => {
@@ -113,6 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const results = calculateMatches(resumes, job);
     setMatchResults(results);
     if (results.length > 0) setSelectedResumeId(results[0].resumeId);
+    logActivity('matching_run', { jobTitle: job.title, company: job.company });
   }, [resumes, currentJob]);
 
   const selectResume = useCallback((id: string) => setSelectedResumeId(id), []);
@@ -131,6 +141,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       setSuggestions(data.suggestions || []);
+      logActivity('optimization_run', { resumeId: selectedResumeId, jobTitle: currentJob.title });
     } catch (err) {
       console.error('Optimize failed:', err);
       setSuggestions([]);
