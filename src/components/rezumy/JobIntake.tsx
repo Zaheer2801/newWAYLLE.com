@@ -11,6 +11,7 @@ import { mockJobDescription } from '@/data/mockData';
 import { JobDescription } from '@/types/resume';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { logActivity } from '@/lib/activityLogger';
 
 export default function JobIntake() {
   const { setCurrentJob, runMatching, setView } = useApp();
@@ -37,6 +38,7 @@ export default function JobIntake() {
       };
       setParsed(job);
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
+      logActivity('job_parsed', { jobTitle: job.title, company: job.company });
     } catch (err) {
       console.error('AI extraction failed, using mock:', err);
       setParsed({ ...mockJobDescription, id: `job-${Date.now()}`, rawText: text });
@@ -65,6 +67,7 @@ export default function JobIntake() {
       };
       setParsed(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });
+      logActivity('job_parsed', { jobTitle: job.title, company: job.company, url: jobUrl });
     } catch (err) {
       console.error('URL extraction failed, using mock:', err);
       setParsed({ ...mockJobDescription, id: `job-${Date.now()}` });
