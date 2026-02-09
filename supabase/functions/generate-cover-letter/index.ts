@@ -36,13 +36,14 @@ Skills needed: ${job.skills.join(', ')}
 
 Write a professional cover letter (3-4 paragraphs). Include today's date, proper formatting with sender/recipient info. Be specific about how the candidate's experience matches the job requirements. Return ONLY the cover letter text, no extra commentary.`;
 
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const apiKey = Deno.env.get("LOVABLE_API_KEY");
+    console.log("API key present:", !!apiKey);
+    
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${Deno.env.get("OPENROUTER_API_KEY")}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://lovable.dev",
-        "X-Title": "Rezumy",
       },
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
@@ -50,13 +51,25 @@ Write a professional cover letter (3-4 paragraphs). Include today's date, proper
       }),
     });
 
-    const data = await res.json();
+    const rawText = await res.text();
+    console.log("AI response status:", res.status, "raw length:", rawText.length, "start:", rawText.substring(0, 200));
+    const data = JSON.parse(rawText);
+    
     const coverLetter = data.choices?.[0]?.message?.content || "";
+
+    if (!coverLetter) {
+      console.error("Empty cover letter. Full response:", JSON.stringify(data));
+      return new Response(JSON.stringify({ error: "Failed to generate cover letter" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     return new Response(JSON.stringify({ coverLetter }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
+    console.error("Cover letter error:", error.message);
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
