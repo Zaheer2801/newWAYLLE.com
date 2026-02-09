@@ -105,50 +105,59 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* How It Works — Staircase Steps */}
+      {/* How It Works — Dynamic Tiles */}
       <section className="relative py-24 bg-[hsl(220,25%,6%)]">
-        <div className="mx-auto max-w-3xl px-6">
+        <div className="mx-auto max-w-5xl px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="text-center text-3xl font-bold text-white sm:text-4xl mb-16"
+            className="text-center text-3xl font-bold text-white sm:text-4xl mb-4"
           >
             How It Works
           </motion.h2>
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="text-center text-white/40 mb-16 max-w-md mx-auto"
+          >
+            Four simple steps to land your dream job
+          </motion.p>
 
-          <div className="relative">
-            {/* Vertical line */}
-            <div className="absolute left-6 top-0 bottom-0 w-px bg-gradient-to-b from-emerald-500/60 via-teal-400/40 to-transparent" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {steps.map((step, i) => (
+              <motion.div
+                key={step.title}
+                initial={{ opacity: 0, y: 40, scale: 0.95 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: i * 0.12, type: 'spring', stiffness: 120 }}
+                whileHover={{ y: -8, scale: 1.03 }}
+                className="group relative rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-sm p-6 overflow-hidden cursor-default"
+              >
+                {/* Glow effect on hover */}
+                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/10 group-hover:to-teal-500/5 transition-all duration-500" />
 
-            <div className="space-y-12">
-              {steps.map((step, i) => (
-                <motion.div
-                  key={step.title}
-                  initial={{ opacity: 0, x: -30 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.5, delay: i * 0.15 }}
-                  className="relative flex items-start gap-6"
-                  style={{ paddingLeft: `${i * 24}px` }}
-                >
-                  {/* Step number circle */}
-                  <div className="relative z-10 flex-shrink-0 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-bold text-lg">
-                    {i + 1}
+                {/* Step number */}
+                <span className="absolute top-4 right-4 text-5xl font-black text-white/[0.04] group-hover:text-emerald-400/10 transition-colors duration-500">
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+
+                <div className="relative z-10">
+                  <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors duration-300 ring-1 ring-emerald-500/20">
+                    <step.icon className="h-6 w-6 text-emerald-400" />
                   </div>
+                  <h3 className="text-lg font-semibold text-white mb-2">{step.title}</h3>
+                  <p className="text-sm text-white/50 leading-relaxed">{step.desc}</p>
+                </div>
 
-                  {/* Content */}
-                  <div className="pt-1">
-                    <div className="flex items-center gap-3 mb-1">
-                      <step.icon className="h-5 w-5 text-emerald-400" />
-                      <h3 className="text-lg font-semibold text-white">{step.title}</h3>
-                    </div>
-                    <p className="text-sm text-white/50">{step.desc}</p>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
+                {/* Bottom accent bar */}
+                <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-500/0 to-transparent group-hover:via-emerald-500/50 transition-all duration-500" />
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>

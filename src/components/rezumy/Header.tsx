@@ -1,6 +1,7 @@
-import { ArrowLeft, LogOut, LayoutDashboard } from 'lucide-react';
+import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
+import { useTheme } from '@/components/ThemeProvider';
 import proudcvLogo from '@/assets/proudcv-logo.png';
 
 const viewLabels: Record<string, string> = {
@@ -15,10 +16,12 @@ const viewLabels: Record<string, string> = {
 
 export default function Header() {
   const { view, setView, session, signOut } = useApp();
+  const { theme, toggleTheme } = useTheme();
   const showBack = view !== 'home';
+  const isHome = view === 'home';
 
   return (
-    <header className={`sticky top-0 z-50 border-b backdrop-blur-md ${view === 'home' ? 'bg-transparent border-transparent absolute w-full' : 'bg-card/80'}`}>
+    <header className={`sticky top-0 z-50 border-b backdrop-blur-md ${isHome ? 'bg-[hsl(220,25%,6%)]/90 border-white/10' : 'bg-card/80 border-border'}`}>
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
         <div className="flex items-center gap-3">
           {showBack && (
@@ -31,23 +34,33 @@ export default function Header() {
           )}
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => setView('home')}>
             <img src={proudcvLogo} alt="ProudCV" className="h-9 w-9 rounded-lg" />
-            <span className={`text-xl font-bold tracking-tight ${view === 'home' ? 'text-white' : 'text-foreground'}`}>ProudCV</span>
+            <span className={`text-xl font-bold tracking-tight ${isHome ? 'text-white' : 'text-foreground'}`}>ProudCV</span>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {view !== 'home' && <span className="text-sm font-medium text-muted-foreground hidden sm:block">{viewLabels[view]}</span>}
-          {session ? (
-            <div className="flex items-center gap-2">
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            className={isHome ? 'text-white/70 hover:text-white hover:bg-white/10' : 'text-muted-foreground'}
+          >
+            {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          </Button>
+
+          {session && (
+            <div className="flex items-center gap-1">
               {view !== 'history' && view !== 'home' && (
                 <Button variant="ghost" size="sm" onClick={() => setView('history')} className="gap-1 text-muted-foreground">
                   <LayoutDashboard className="h-4 w-4" /> History
                 </Button>
               )}
-              <Button variant="ghost" size="sm" onClick={signOut} className={`gap-1 ${view === 'home' ? 'text-white/70 hover:text-white hover:bg-white/10' : 'text-muted-foreground'}`}>
+              <Button variant="ghost" size="sm" onClick={signOut} className={`gap-1 ${isHome ? 'text-white/70 hover:text-white hover:bg-white/10' : 'text-muted-foreground'}`}>
                 <LogOut className="h-4 w-4" /> Sign Out
               </Button>
             </div>
-          ) : view === 'home' ? null : null}
+          )}
         </div>
       </div>
     </header>
