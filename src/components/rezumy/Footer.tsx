@@ -1,3 +1,21 @@
+import { useNavigate } from 'react-router-dom';
+
 export default function Footer() {
-  return null;
+  const navigate = useNavigate();
+
+  return (
+    <footer className="relative py-6 bg-[hsl(220,25%,6%)] border-t border-white/5">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <p className="text-xs text-white/30">
+          Powered by <span className="text-emerald-400/60 font-medium">waylle</span>
+        </p>
+        <button
+          onClick={() => navigate('/admin-login')}
+          className="text-xs text-white/20 hover:text-white/40 transition-colors"
+        >
+          Admin
+        </button>
+      </div>
+    </footer>
+  );
 }
