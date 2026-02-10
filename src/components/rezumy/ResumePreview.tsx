@@ -352,27 +352,7 @@ export default function ResumePreview() {
             <Download className="h-4 w-4" /> PDF
           </Button>
           <Button variant="outline" size="sm" onClick={() => {
-            const subject = encodeURIComponent(`Resume - ${content.name}${currentJob ? ` | ${currentJob.title} at ${currentJob.company}` : ''}`);
-            const bodyParts: string[] = [];
-            bodyParts.push(`Hi,\n\nPlease find my resume details below.\n`);
-            bodyParts.push(`Name: ${content.name}`);
-            bodyParts.push(`Contact: ${[content.email, content.phone, content.location].filter(Boolean).join(' | ')}\n`);
-            bodyParts.push(`Summary:\n${getSummaryText().substring(0, 500)}\n`);
-            bodyParts.push(`Key Experience:`);
-            content.experience.slice(0, 3).forEach((exp) => {
-              bodyParts.push(`• ${exp.title} at ${exp.company} (${exp.dateRange})`);
-            });
-            bodyParts.push('');
-            bodyParts.push(`Skills: ${content.skills.map(c => c.category).join(', ')}\n`);
-            if (coverLetter) {
-              const clPreview = coverLetter.substring(0, 800);
-              bodyParts.push(`--- COVER LETTER ---\n${clPreview}${coverLetter.length > 800 ? '\n...(full version attached)' : ''}`);
-            }
-            bodyParts.push(`\nPlease download the attached resume (PDF/DOCX) for the complete version.`);
-            bodyParts.push(`\nBest regards,\n${content.name}`);
-            const body = encodeURIComponent(bodyParts.join('\n'));
-            window.open(`https://mail.google.com/mail/?view=cm&fs=1&su=${subject}&body=${body}`, '_blank');
-            logActivity('gmail_draft_opened', { resumeName: resume.filename });
+            toast({ title: '🚧 Coming Soon', description: 'Gmail integration with file attachments is currently in development. Stay tuned!' });
           }} className="gap-1.5">
             <Send className="h-4 w-4" /> Gmail
           </Button>

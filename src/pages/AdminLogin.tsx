@@ -51,13 +51,7 @@ export default function AdminLogin() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md p-8 text-center">
-        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-destructive/10 shadow-lg">
-          <Shield className="h-7 w-7 text-destructive" />
-        </div>
-        <h1 className="text-2xl font-bold text-foreground">Admin Access</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Restricted to authorized administrators only</p>
-
-        <form onSubmit={handleLogin} className="mt-8 space-y-4 text-left">
+        <form onSubmit={handleLogin} className="space-y-4 text-left">
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@proudcv.com" />
