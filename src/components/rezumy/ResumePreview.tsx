@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileText, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock } from 'lucide-react';
+import { Download, FileText, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -350,6 +350,27 @@ export default function ResumePreview() {
           </Button>
           <Button variant="outline" size="sm" onClick={handleDownloadPDF} className="gap-1.5">
             <Download className="h-4 w-4" /> PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => {
+            const subject = encodeURIComponent(`Resume - ${content.name}${currentJob ? ` | ${currentJob.title} at ${currentJob.company}` : ''}`);
+            const bodyParts: string[] = [];
+            bodyParts.push(`Hi,\n\nPlease find my resume details below.\n`);
+            bodyParts.push(`--- RESUME ---\n${content.name}\n${[content.email, content.phone, content.location, content.linkedin].filter(Boolean).join(' | ')}\n`);
+            bodyParts.push(`Summary:\n${getSummaryText()}\n`);
+            content.experience.forEach((exp, ei) => {
+              bodyParts.push(`${exp.title} — ${exp.company} (${exp.dateRange})`);
+              exp.bullets.forEach((b, bi) => bodyParts.push(`• ${getBulletText(ei, bi, b)}`));
+              bodyParts.push('');
+            });
+            bodyParts.push(`Skills: ${content.skills.map(c => `${c.category}: ${c.skills.join(', ')}`).join(' | ')}\n`);
+            if (coverLetter) {
+              bodyParts.push(`--- COVER LETTER ---\n${coverLetter}`);
+            }
+            const body = encodeURIComponent(bodyParts.join('\n'));
+            window.open(`https://mail.google.com/mail/?view=cm&fs=1&su=${subject}&body=${body}`, '_blank');
+            logActivity('gmail_draft_opened', { resumeName: resume.filename });
+          }} className="gap-1.5">
+            <Send className="h-4 w-4" /> Gmail
           </Button>
           <Button variant="secondary" size="sm" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-1.5">
             {isGeneratingCL ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
