@@ -9,6 +9,7 @@ import SplashCursor from '@/components/reactbits/SplashCursor';
 import RotatingText from '@/components/reactbits/RotatingText';
 import PricingDialog from '@/components/rezumy/PricingDialog';
 import ContactSalesDialog from '@/components/rezumy/ContactSalesDialog';
+import Footer from '@/components/rezumy/Footer';
 
 export default function LandingPage() {
   const { setView, session } = useApp();
@@ -269,6 +270,7 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <Footer />
       <PricingDialog open={pricingOpen} onOpenChange={setPricingOpen} onSuccess={() => setPricingOpen(false)} />
       <ContactSalesDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
