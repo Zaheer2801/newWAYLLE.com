@@ -68,7 +68,7 @@ export default function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
           >
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl flex items-center justify-center gap-0.5 sm:gap-1 flex-wrap">
               <span className="text-white">Proud</span>
               <RotatingText
                 texts={['CV', 'Resume', 'Career', 'Future']}

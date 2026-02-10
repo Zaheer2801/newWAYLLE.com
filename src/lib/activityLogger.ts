@@ -9,6 +9,7 @@ export type ActivityAction =
   | 'resume_downloaded'
   | 'cover_letter_generated'
   | 'tailored_resume_saved'
+  | 'gmail_draft_opened'
   | 'signed_in'
   | 'signed_out';
 
