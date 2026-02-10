@@ -176,8 +176,12 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
                   return;
                 }
 
-                // Apply extra resumes to subscription
-                if (promo.extra_resumes > 0) {
+                // Determine how many resumes to add
+                const resumesToAdd = promo.extra_resumes > 0
+                  ? promo.extra_resumes
+                  : (promo.discount_percent >= 100 ? 50 : 0); // 100% discount = free Pro plan (50 resumes)
+
+                if (resumesToAdd > 0) {
                   const { data: sub } = await (supabase as any)
                     .from('subscriptions')
                     .select('*')
@@ -186,13 +190,14 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
 
                   if (sub) {
                     await (supabase as any).from('subscriptions').update({
-                      resume_limit: sub.resume_limit + promo.extra_resumes,
+                      resume_limit: sub.resume_limit + resumesToAdd,
+                      plan: sub.plan === 'free' ? 'promo' : sub.plan,
                     }).eq('user_id', session.user.id);
                   } else {
                     await (supabase as any).from('subscriptions').insert({
                       user_id: session.user.id,
                       plan: 'promo',
-                      resume_limit: 10 + promo.extra_resumes,
+                      resume_limit: 10 + resumesToAdd,
                       resumes_used: 0,
                       status: 'active',
                     });
@@ -204,7 +209,7 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
                   times_used: promo.times_used + 1,
                 }).eq('id', promo.id);
 
-                toast({ title: `Promo applied! +${promo.extra_resumes} resumes added.` });
+                toast({ title: `Promo applied! +${resumesToAdd} resumes added.` });
                 onOpenChange(false);
                 onSuccess();
                 setView('dashboard');
