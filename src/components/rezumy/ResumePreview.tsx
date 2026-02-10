@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileText, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, Send } from 'lucide-react';
+import { Download, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, Send, FileText, FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,7 @@ export default function ResumePreview() {
   const [coverLetterEditText, setCoverLetterEditText] = useState('');
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
+  const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
 
   if (!resume) return null;
   const content = resume.content;
@@ -314,21 +315,31 @@ export default function ResumePreview() {
     toast({ title: 'Cover Letter DOCX Downloaded!' });
   };
 
-  const handleSaveAndCreateAnother = async () => {
-    if (hasSaved) {
-      setView('dashboard');
-      return;
-    }
+  const saveIfNeeded = async () => {
+    if (hasSaved) return true;
     if (!canCreateResume) {
       toast({ title: 'Limit reached', description: `You've used all ${remaining === 0 ? 'your' : remaining} resume slots. Upgrade to continue.`, variant: 'destructive' });
-      return;
+      return false;
     }
     await saveTailoredResume();
     await incrementUsage();
     setHasSaved(true);
     logActivity('tailored_resume_saved', { jobTitle: currentJob?.title, company: currentJob?.company, score: currentScore });
     toast({ title: 'Saved to history!', description: 'Your tailored resume has been recorded.' });
-    setView('dashboard');
+    return true;
+  };
+
+  const handleDownloadWithSave = async (format: 'pdf' | 'docx') => {
+    setDownloadDialogOpen(false);
+    const saved = await saveIfNeeded();
+    if (!saved) return;
+    if (format === 'pdf') handleDownloadPDF();
+    else handleDownloadDOCX();
+  };
+
+  const handleSaveAndCreateAnother = async () => {
+    const saved = await saveIfNeeded();
+    if (saved) setView('dashboard');
   };
 
   return (
@@ -345,11 +356,8 @@ export default function ResumePreview() {
           <Button onClick={handleSaveAndCreateAnother} size="sm" className="gap-2">
             <RefreshCw className="h-4 w-4" /> <span className="hidden sm:inline">Save &</span> Create Another
           </Button>
-          <Button variant="outline" size="sm" onClick={handleDownloadDOCX} className="gap-1.5">
-            <Download className="h-4 w-4" /> DOCX
-          </Button>
-          <Button variant="outline" size="sm" onClick={handleDownloadPDF} className="gap-1.5">
-            <Download className="h-4 w-4" /> PDF
+          <Button variant="outline" size="sm" onClick={() => setDownloadDialogOpen(true)} className="gap-1.5">
+            <Download className="h-4 w-4" /> Download
           </Button>
           <Button variant="outline" size="sm" onClick={() => {
             toast({ title: '🚧 Coming Soon', description: 'Gmail integration with file attachments is currently in development. Stay tuned!' });
@@ -444,17 +452,8 @@ export default function ResumePreview() {
             <RefreshCw className="h-4 w-4" /> Save & Create Another
           </Button>
           <Button variant="outline" onClick={async () => {
-            if (!hasSaved) {
-              if (!canCreateResume) {
-                toast({ title: 'Limit reached', description: 'Upgrade to continue.', variant: 'destructive' });
-                return;
-              }
-              await saveTailoredResume();
-              await incrementUsage();
-              setHasSaved(true);
-              logActivity('tailored_resume_saved', { jobTitle: currentJob?.title, company: currentJob?.company, score: currentScore });
-            }
-            setView('history');
+            const saved = await saveIfNeeded();
+            if (saved) setView('history');
           }} className="gap-2">
             <Clock className="h-4 w-4" /> Save & View History
           </Button>
@@ -467,6 +466,31 @@ export default function ResumePreview() {
           <ScorePanel />
         </div>
       </div>
+
+      {/* Download Format Picker Dialog */}
+      <Dialog open={downloadDialogOpen} onOpenChange={setDownloadDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Choose Download Format</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 pt-2">
+            <Button variant="outline" className="justify-start gap-3 h-14 text-left" onClick={() => handleDownloadWithSave('pdf')}>
+              <FileText className="h-5 w-5 text-red-500" />
+              <div>
+                <div className="font-semibold">PDF</div>
+                <div className="text-xs text-muted-foreground">Best for sharing & printing</div>
+              </div>
+            </Button>
+            <Button variant="outline" className="justify-start gap-3 h-14 text-left" onClick={() => handleDownloadWithSave('docx')}>
+              <FileDown className="h-5 w-5 text-blue-500" />
+              <div>
+                <div className="font-semibold">DOCX</div>
+                <div className="text-xs text-muted-foreground">Best for editing in Word</div>
+              </div>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Cover Letter Generation Dialog */}
       <Dialog open={coverLetterOpen} onOpenChange={setCoverLetterOpen}>
