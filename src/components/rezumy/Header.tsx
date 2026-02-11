@@ -35,7 +35,7 @@ export default function Header() {
   }, [session]);
 
   return (
-    <header className={`sticky top-0 z-50 border-b backdrop-blur-md ${isHome ? 'bg-[hsl(220,25%,6%)]/90 border-white/10' : 'bg-card/80 border-border'}`}>
+    <header className="sticky top-0 z-50 border-b backdrop-blur-md bg-card/80 border-border">
       <div className="mx-auto flex h-14 sm:h-16 max-w-7xl items-center justify-between px-3 sm:px-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {showBack && (
@@ -50,7 +50,7 @@ export default function Header() {
             <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center">
               <FileText className="h-4 w-4 sm:h-5 sm:w-5 text-white" />
             </div>
-            <span className={`text-lg sm:text-xl font-bold tracking-tight ${isHome ? 'text-white' : 'text-foreground'}`}>ProudCV</span>
+            <span className="text-lg sm:text-xl font-bold tracking-tight text-foreground">ProudCV</span>
           </div>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
@@ -60,7 +60,7 @@ export default function Header() {
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            className={`h-8 w-8 sm:h-9 sm:w-9 ${isHome ? 'text-white/70 hover:text-white hover:bg-white/10' : 'text-muted-foreground'}`}
+            className="h-8 w-8 sm:h-9 sm:w-9 text-muted-foreground"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4 sm:h-5 sm:w-5" /> : <Moon className="h-4 w-4 sm:h-5 sm:w-5" />}
           </Button>
@@ -87,10 +87,10 @@ export default function Header() {
                   <LayoutDashboard className="h-4 w-4" />
                 </Button>
               )}
-              <Button variant="ghost" size="sm" onClick={signOut} className={`gap-1 hidden sm:inline-flex ${isHome ? 'text-white/70 hover:text-white hover:bg-white/10' : 'text-muted-foreground'}`}>
+              <Button variant="ghost" size="sm" onClick={signOut} className="gap-1 hidden sm:inline-flex text-muted-foreground">
                 <LogOut className="h-4 w-4" /> Sign Out
               </Button>
-              <Button variant="ghost" size="icon" onClick={signOut} className={`sm:hidden h-8 w-8 ${isHome ? 'text-white/70 hover:text-white hover:bg-white/10' : 'text-muted-foreground'}`}>
+              <Button variant="ghost" size="icon" onClick={signOut} className="sm:hidden h-8 w-8 text-muted-foreground">
                 <LogOut className="h-4 w-4" />
               </Button>
             </div>
