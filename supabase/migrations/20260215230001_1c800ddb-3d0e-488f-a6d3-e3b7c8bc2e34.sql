@@ -1,0 +1,1 @@
+ALTER TABLE public.subscriptions ALTER COLUMN resume_limit SET DEFAULT 3;

@@ -1,6 +1,6 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2 } from 'lucide-react';
+import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2, X, Lightbulb, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -22,8 +22,14 @@ export default function Dashboard() {
   const [dragOver, setDragOver] = useState(false);
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameName, setRenameName] = useState('');
+  const [showGuide, setShowGuide] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    const dismissed = localStorage.getItem('proudcv_onboarding_dismissed');
+    if (!dismissed) setShowGuide(true);
+  }, []);
 
   const filtered = resumes.filter((r) => r.filename.toLowerCase().includes(search.toLowerCase()));
 
@@ -95,8 +101,53 @@ export default function Dashboard() {
     }
   };
 
+  const dismissGuide = () => {
+    setShowGuide(false);
+    localStorage.setItem('proudcv_onboarding_dismissed', 'true');
+  };
+
+  const guideSteps = [
+    { num: '1', title: 'Upload Your Resume', desc: 'Drag & drop or click the upload area below to add your existing resume (PDF or DOCX).' },
+    { num: '2', title: 'Add a Job Description', desc: 'Click "Optimize for Job" and paste the job URL or description you\'re targeting.' },
+    { num: '3', title: 'Review AI Suggestions', desc: 'Our AI will analyze your resume against the job and suggest improvements.' },
+    { num: '4', title: 'Download & Apply', desc: 'Accept the suggestions, preview your tailored resume, and export it.' },
+  ];
+
   return (
     <div className="mx-auto max-w-7xl space-y-8 p-4 md:p-8">
+      {/* Onboarding Guide */}
+      <AnimatePresence>
+        {showGuide && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="relative rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6"
+          >
+            <button onClick={dismissGuide} className="absolute top-4 right-4 text-muted-foreground hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 mb-4">
+              <Lightbulb className="h-5 w-5 text-emerald-400" />
+              <h2 className="text-lg font-semibold text-foreground">Welcome to ProudCV! Here's how to get started</h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {guideSteps.map((step) => (
+                <div key={step.num} className="flex gap-3">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 text-sm font-bold">{step.num}</span>
+                  <div>
+                    <p className="font-medium text-foreground text-sm">{step.title}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{step.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button onClick={dismissGuide} className="mt-4 text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1">
+              Got it, dismiss <ArrowRight className="h-3 w-3" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Your Resume Library</h1>

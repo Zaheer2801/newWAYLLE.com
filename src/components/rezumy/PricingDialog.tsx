@@ -22,21 +22,27 @@ interface PricingDialogProps {
 
 const plans = [
   {
+    id: 'plan_25',
+    name: 'Premium',
+    priceUSD: '$4.99',
+    resumes: 25,
+    features: ['25 AI-tailored resumes', 'Full history access', 'Excel export'],
+    popular: false,
+  },
+  {
     id: 'plan_50',
     name: 'Pro',
-    priceINR: '₹229',
-    priceUSD: '$2.99',
+    priceUSD: '$8.99',
     resumes: 50,
-    features: ['50 AI-tailored resumes', 'Excel export', 'Full history access', 'Priority support'],
+    features: ['50 AI-tailored resumes', 'Full history access', 'Excel export', 'Priority support'],
     popular: false,
   },
   {
     id: 'plan_100',
     name: 'Elite',
-    priceINR: '₹449',
-    priceUSD: '$4.99',
+    priceUSD: '$13.99',
     resumes: 100,
-    features: ['100 AI-tailored resumes', 'Excel export', 'Full history access', 'Priority support', 'Best value'],
+    features: ['100 AI-tailored resumes', 'Full history access', 'Excel export', 'Priority support', 'Best value'],
     popular: true,
   },
 ];
@@ -89,7 +95,7 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
         amount: data.amount,
         currency: data.currency,
         name: 'ProudCV',
-        description: planId === 'plan_50' ? '50 Resumes Pack' : '100 Resumes Pack',
+        description: planId === 'plan_25' ? '25 Resumes Pack' : planId === 'plan_50' ? '50 Resumes Pack' : '100 Resumes Pack',
         order_id: data.order_id,
         handler: async (response: any) => {
           const { error: verifyError } = await supabase.functions.invoke('verify-razorpay-payment', {
@@ -229,7 +235,7 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
           </p>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 pt-4">
+        <div className="grid gap-4 sm:grid-cols-3 pt-4">
           {plans.map((plan) => (
             <div
               key={plan.id}
@@ -247,8 +253,7 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
               <h3 className="text-lg font-bold text-foreground">{plan.name}</h3>
               <p className="text-xs text-muted-foreground">{plan.resumes} resumes</p>
               <div className="mt-2">
-                <span className="text-3xl font-extrabold text-foreground">{plan.priceINR}</span>
-                <span className="text-sm text-muted-foreground ml-2">/ {plan.priceUSD}</span>
+                <span className="text-3xl font-extrabold text-foreground">{plan.priceUSD}</span>
               </div>
               <ul className="mt-4 space-y-2">
                 {plan.features.map((f) => (
