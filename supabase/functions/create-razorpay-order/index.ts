@@ -6,8 +6,9 @@ const corsHeaders = {
 }
 
 const PLANS: Record<string, { amount: number; currency: string; resume_limit: number; label: string }> = {
-  'plan_50': { amount: 22900, currency: 'INR', resume_limit: 50, label: '50 Resumes' },
-  'plan_100': { amount: 44900, currency: 'INR', resume_limit: 100, label: '100 Resumes' },
+  'plan_25': { amount: 499, currency: 'USD', resume_limit: 25, label: '25 Resumes' },
+  'plan_50': { amount: 899, currency: 'USD', resume_limit: 50, label: '50 Resumes' },
+  'plan_100': { amount: 1399, currency: 'USD', resume_limit: 100, label: '100 Resumes' },
 }
 
 Deno.serve(async (req) => {

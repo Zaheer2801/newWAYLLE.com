@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
 import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord } from '@/types/resume';
-import { mockResumes, calculateMatches } from '@/data/mockData';
+import { calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import type { Session } from '@supabase/supabase-js';
@@ -53,7 +53,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [view, setView] = useState<AppView>('home');
-  const [resumes, setResumes] = useState<Resume[]>(mockResumes);
+  const [resumes, setResumes] = useState<Resume[]>([]);
   const [currentJob, setCurrentJob] = useState<JobDescription | null>(null);
   const [matchResults, setMatchResults] = useState<MatchResult[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);

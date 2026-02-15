@@ -37,7 +37,7 @@ export function useSubscription(userId: string | undefined) {
   useEffect(() => { fetch(); }, [fetch]);
 
   const isPremium = subscription ? subscription.plan !== 'free' : false;
-  const remaining = subscription ? Math.max(0, subscription.resume_limit - actualUsed) : 10;
+  const remaining = subscription ? Math.max(0, subscription.resume_limit - actualUsed) : 3;
   const canCreateResume = remaining > 0;
 
   const incrementUsage = useCallback(async () => {

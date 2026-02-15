@@ -5,9 +5,10 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const PLANS: Record<string, { resume_limit: number }> = {
-  'plan_50': { resume_limit: 50 },
-  'plan_100': { resume_limit: 100 },
+const PLANS: Record<string, { resume_limit: number; amount: number }> = {
+  'plan_25': { resume_limit: 25, amount: 499 },
+  'plan_50': { resume_limit: 50, amount: 899 },
+  'plan_100': { resume_limit: 100, amount: 1399 },
 }
 
 Deno.serve(async (req) => {
@@ -78,7 +79,8 @@ Deno.serve(async (req) => {
         resume_limit: (existing.resumes_used || 0) + plan.resume_limit,
         razorpay_payment_id,
         razorpay_order_id,
-        amount_paid: plan_id === 'plan_50' ? 22900 : 44900,
+        amount_paid: plan.amount,
+        currency: 'USD',
         status: 'active',
       }).eq('user_id', userId)
     } else {
@@ -89,7 +91,8 @@ Deno.serve(async (req) => {
         resumes_used: 0,
         razorpay_payment_id,
         razorpay_order_id,
-        amount_paid: plan_id === 'plan_50' ? 22900 : 44900,
+        amount_paid: plan.amount,
+        currency: 'USD',
         status: 'active',
       })
     }

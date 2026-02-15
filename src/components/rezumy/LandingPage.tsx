@@ -189,15 +189,15 @@ export default function LandingPage() {
             Start free, upgrade when you need more
           </motion.p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* Free */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+           {/* Beginner */}
             <PricingCard
               delay={0}
-              name="Free"
+              name="Beginner"
               price="₹0"
               priceSub="forever"
               features={[
-                { text: '10 AI-tailored resumes', included: true },
+                { text: '3 AI-tailored resumes', included: true },
                 { text: 'Basic history', included: true },
                 { text: 'Excel export', included: false },
                 { text: 'Priority support', included: false },
@@ -207,12 +207,33 @@ export default function LandingPage() {
               ctaLoading={signingIn}
             />
 
-            {/* Pro */}
+            {/* Premium 25 */}
             <PricingCard
               delay={0.1}
+              name="Premium"
+              price="$4.99"
+              priceSub="25 resumes"
+              features={[
+                { text: '25 AI-tailored resumes', included: true },
+                { text: 'Full history access', included: true },
+                { text: 'Excel export', included: true },
+                { text: 'Priority support', included: false },
+              ]}
+              cta="Buy Premium"
+              onCta={async () => {
+                if (!session) { await handleGetStarted(); return; }
+                setPricingOpen(true);
+              }}
+              ctaLoading={signingIn}
+              isPaid
+            />
+
+            {/* Pro 50 */}
+            <PricingCard
+              delay={0.2}
               name="Pro"
-              price="₹229"
-              priceSub="$2.99"
+              price="$8.99"
+              priceSub="50 resumes"
               features={[
                 { text: '50 AI-tailored resumes', included: true },
                 { text: 'Full history access', included: true },
@@ -228,12 +249,12 @@ export default function LandingPage() {
               isPaid
             />
 
-            {/* Elite */}
+            {/* Elite 100 */}
             <PricingCard
-              delay={0.2}
+              delay={0.3}
               name="Elite"
-              price="₹449"
-              priceSub="$4.99"
+              price="$13.99"
+              priceSub="100 resumes"
               popular
               features={[
                 { text: '100 AI-tailored resumes', included: true },
@@ -252,7 +273,7 @@ export default function LandingPage() {
 
             {/* Enterprise */}
             <PricingCard
-              delay={0.3}
+              delay={0.4}
               name="Enterprise"
               price="Custom"
               priceSub="contact us"
