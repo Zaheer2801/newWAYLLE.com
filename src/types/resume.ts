@@ -7,6 +7,11 @@ export interface Resume {
   content: ResumeContent;
 }
 
+export interface CustomSection {
+  title: string;
+  items: string[];
+}
+
 export interface ResumeContent {
   name: string;
   email: string;
@@ -18,6 +23,7 @@ export interface ResumeContent {
   education: Education[];
   skills: SkillCategory[];
   certifications: string[];
+  customSections?: CustomSection[];
 }
 
 export interface Experience {

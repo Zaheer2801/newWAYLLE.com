@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   User, Mail, Phone, MapPin, Linkedin, FileText, Briefcase,
-  GraduationCap, Wrench, Award, Check, Pencil, ChevronDown, ChevronUp, Loader2
+  GraduationCap, Wrench, Award, Check, ChevronDown, ChevronUp, Plus, Minus, Layers
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -10,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { ResumeContent, Experience, Education, SkillCategory } from '@/types/resume';
+import { ResumeContent, Experience, Education, SkillCategory, CustomSection } from '@/types/resume';
 
 function SectionCard({ title, icon: Icon, children, defaultOpen = true }: {
   title: string; icon: React.ElementType; children: React.ReactNode; defaultOpen?: boolean;
@@ -36,7 +35,6 @@ export default function ResumeReview() {
   const { pendingResumeData, pendingResumeFilename, confirmResumeUpload, setView } = useApp();
   const [content, setContent] = useState<ResumeContent | null>(pendingResumeData);
   const [resumeName, setResumeName] = useState(pendingResumeFilename || '');
-  const [editingSection, setEditingSection] = useState<string | null>(null);
 
   if (!content) return null;
 
@@ -44,12 +42,12 @@ export default function ResumeReview() {
     setContent({ ...content, [field]: value });
   };
 
+  // Experience helpers
   const updateExperience = (idx: number, updates: Partial<Experience>) => {
     const exp = [...content.experience];
     exp[idx] = { ...exp[idx], ...updates };
     updateField('experience', exp);
   };
-
   const updateBullet = (expIdx: number, bulletIdx: number, value: string) => {
     const exp = [...content.experience];
     const bullets = [...exp[expIdx].bullets];
@@ -57,22 +55,111 @@ export default function ResumeReview() {
     exp[expIdx] = { ...exp[expIdx], bullets };
     updateField('experience', exp);
   };
+  const addBullet = (expIdx: number) => {
+    const exp = [...content.experience];
+    exp[expIdx] = { ...exp[expIdx], bullets: [...exp[expIdx].bullets, ''] };
+    updateField('experience', exp);
+  };
+  const removeBullet = (expIdx: number, bulletIdx: number) => {
+    const exp = [...content.experience];
+    exp[expIdx] = { ...exp[expIdx], bullets: exp[expIdx].bullets.filter((_, i) => i !== bulletIdx) };
+    updateField('experience', exp);
+  };
+  const addExperience = () => {
+    updateField('experience', [...content.experience, { title: '', company: '', location: '', dateRange: '', bullets: [''] }]);
+  };
+  const removeExperience = (idx: number) => {
+    updateField('experience', content.experience.filter((_, i) => i !== idx));
+  };
 
+  // Education helpers
   const updateEducation = (idx: number, updates: Partial<Education>) => {
     const edu = [...content.education];
     edu[idx] = { ...edu[idx], ...updates };
     updateField('education', edu);
   };
+  const addEducation = () => {
+    updateField('education', [...content.education, { degree: '', university: '', location: '', year: '' }]);
+  };
+  const removeEducation = (idx: number) => {
+    updateField('education', content.education.filter((_, i) => i !== idx));
+  };
 
+  // Skills helpers
   const updateSkillCategory = (idx: number, updates: Partial<SkillCategory>) => {
     const skills = [...content.skills];
     skills[idx] = { ...skills[idx], ...updates };
     updateField('skills', skills);
   };
+  const addSkillCategory = () => {
+    updateField('skills', [...content.skills, { category: '', skills: [] }]);
+  };
+  const removeSkillCategory = (idx: number) => {
+    updateField('skills', content.skills.filter((_, i) => i !== idx));
+  };
+
+  // Certification helpers
+  const addCertification = () => {
+    updateField('certifications', [...content.certifications, '']);
+  };
+  const removeCertification = (idx: number) => {
+    updateField('certifications', content.certifications.filter((_, i) => i !== idx));
+  };
+  const updateCertification = (idx: number, value: string) => {
+    const certs = [...content.certifications];
+    certs[idx] = value;
+    updateField('certifications', certs);
+  };
+
+  // Custom section helpers
+  const customSections = content.customSections || [];
+  const addCustomSection = () => {
+    updateField('customSections', [...customSections, { title: '', items: [''] }]);
+  };
+  const removeCustomSection = (idx: number) => {
+    updateField('customSections', customSections.filter((_, i) => i !== idx));
+  };
+  const updateCustomSectionTitle = (idx: number, title: string) => {
+    const sections = [...customSections];
+    sections[idx] = { ...sections[idx], title };
+    updateField('customSections', sections);
+  };
+  const addCustomItem = (secIdx: number) => {
+    const sections = [...customSections];
+    sections[secIdx] = { ...sections[secIdx], items: [...sections[secIdx].items, ''] };
+    updateField('customSections', sections);
+  };
+  const removeCustomItem = (secIdx: number, itemIdx: number) => {
+    const sections = [...customSections];
+    sections[secIdx] = { ...sections[secIdx], items: sections[secIdx].items.filter((_, i) => i !== itemIdx) };
+    updateField('customSections', sections);
+  };
+  const updateCustomItem = (secIdx: number, itemIdx: number, value: string) => {
+    const sections = [...customSections];
+    const items = [...sections[secIdx].items];
+    items[itemIdx] = value;
+    sections[secIdx] = { ...sections[secIdx], items };
+    updateField('customSections', sections);
+  };
 
   const handleConfirm = () => {
     confirmResumeUpload(resumeName, content);
   };
+
+  const AddRemoveBtn = ({ onAdd, onRemove, showRemove = true }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean }) => (
+    <div className="flex gap-1">
+      {showRemove && onRemove && (
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onRemove}>
+          <Minus className="h-4 w-4" />
+        </Button>
+      )}
+      {onAdd && (
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-primary hover:text-primary" onClick={onAdd}>
+          <Plus className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
@@ -136,6 +223,10 @@ export default function ResumeReview() {
         <div className="space-y-6">
           {content.experience.map((exp, expIdx) => (
             <div key={expIdx} className="rounded-lg border bg-accent/30 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-medium text-muted-foreground">Experience #{expIdx + 1}</span>
+                <AddRemoveBtn onRemove={() => removeExperience(expIdx)} showRemove={content.experience.length > 1} />
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs text-muted-foreground">Job Title</label>
@@ -155,7 +246,10 @@ export default function ResumeReview() {
                 </div>
               </div>
               <div className="mt-3">
-                <label className="mb-1 block text-xs text-muted-foreground">Bullet Points</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-muted-foreground">Bullet Points</label>
+                  <AddRemoveBtn onAdd={() => addBullet(expIdx)} />
+                </div>
                 <div className="space-y-2">
                   {exp.bullets.map((bullet, bulletIdx) => (
                     <div key={bulletIdx} className="flex items-start gap-2">
@@ -166,12 +260,20 @@ export default function ResumeReview() {
                         rows={2}
                         className="flex-1 resize-none text-sm"
                       />
+                      {exp.bullets.length > 1 && (
+                        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                          <Minus className="h-3 w-3" />
+                        </Button>
+                      )}
                     </div>
                   ))}
                 </div>
               </div>
             </div>
           ))}
+          <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addExperience}>
+            <Plus className="h-4 w-4" /> Add Experience
+          </Button>
         </div>
       </SectionCard>
 
@@ -180,6 +282,10 @@ export default function ResumeReview() {
         <div className="space-y-4">
           {content.education.map((edu, idx) => (
             <div key={idx} className="rounded-lg border bg-accent/30 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-medium text-muted-foreground">Education #{idx + 1}</span>
+                <AddRemoveBtn onRemove={() => removeEducation(idx)} showRemove={content.education.length > 1} />
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs text-muted-foreground">Degree</label>
@@ -200,6 +306,9 @@ export default function ResumeReview() {
               </div>
             </div>
           ))}
+          <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addEducation}>
+            <Plus className="h-4 w-4" /> Add Education
+          </Button>
         </div>
       </SectionCard>
 
@@ -208,42 +317,98 @@ export default function ResumeReview() {
         <div className="space-y-4">
           {content.skills.map((cat, idx) => (
             <div key={idx} className="rounded-lg border bg-accent/30 p-3">
-              <div className="mb-2">
-                <label className="mb-1 block text-xs text-muted-foreground">Category</label>
-                <Input value={cat.category} onChange={(e) => updateSkillCategory(idx, { category: e.target.value })} className="max-w-xs" />
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs text-muted-foreground">Category</label>
+                <AddRemoveBtn onRemove={() => removeSkillCategory(idx)} showRemove={content.skills.length > 1} />
               </div>
-              <div className="flex flex-wrap gap-2">
+              <Input value={cat.category} onChange={(e) => updateSkillCategory(idx, { category: e.target.value })} className="max-w-xs mb-2" />
+              <div className="flex flex-wrap gap-2 mb-2">
                 {cat.skills.map((skill, sIdx) => (
                   <Badge key={sIdx} variant="secondary" className="text-sm">{skill}</Badge>
                 ))}
               </div>
-              <div className="mt-2">
-                <Input
-                  placeholder="Edit skills (comma-separated)"
-                  defaultValue={cat.skills.join(', ')}
-                  onBlur={(e) => {
-                    const skills = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
-                    updateSkillCategory(idx, { skills });
-                  }}
-                  className="text-sm"
-                />
-              </div>
+              <Input
+                placeholder="Edit skills (comma-separated)"
+                defaultValue={cat.skills.join(', ')}
+                onBlur={(e) => {
+                  const skills = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                  updateSkillCategory(idx, { skills });
+                }}
+                className="text-sm"
+              />
             </div>
           ))}
+          <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addSkillCategory}>
+            <Plus className="h-4 w-4" /> Add Skill Category
+          </Button>
         </div>
       </SectionCard>
 
       {/* Certifications */}
       <SectionCard title={`Certifications (${content.certifications.length})`} icon={Award}>
-        <Input
-          defaultValue={content.certifications.join(', ')}
-          onBlur={(e) => {
-            const certs = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
-            updateField('certifications', certs);
-          }}
-          placeholder="Certifications (comma-separated)"
-        />
+        <div className="space-y-2">
+          {content.certifications.map((cert, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <Input
+                value={cert}
+                onChange={(e) => updateCertification(idx, e.target.value)}
+                placeholder="Certification name"
+                className="flex-1"
+              />
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCertification(idx)}>
+                <Minus className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addCertification}>
+            <Plus className="h-4 w-4" /> Add Certification
+          </Button>
+        </div>
       </SectionCard>
+
+      {/* Custom Sections */}
+      {customSections.map((section, secIdx) => (
+        <SectionCard key={secIdx} title={section.title || 'Custom Section'} icon={Layers}>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex-1 mr-2">
+                <label className="mb-1 block text-xs text-muted-foreground">Section Title</label>
+                <Input value={section.title} onChange={(e) => updateCustomSectionTitle(secIdx, e.target.value)} placeholder="e.g. Projects, Languages, Awards" className="max-w-xs" />
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomSection(secIdx)}>
+                <Minus className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {section.items.map((item, itemIdx) => (
+                <div key={itemIdx} className="flex items-start gap-2">
+                  <span className="mt-2.5 text-xs text-muted-foreground">•</span>
+                  <Textarea
+                    value={item}
+                    onChange={(e) => updateCustomItem(secIdx, itemIdx, e.target.value)}
+                    rows={2}
+                    className="flex-1 resize-none text-sm"
+                    placeholder="Enter item..."
+                  />
+                  {section.items.length > 1 && (
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeCustomItem(secIdx, itemIdx)}>
+                      <Minus className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => addCustomItem(secIdx)}>
+                <Plus className="h-4 w-4" /> Add Item
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
+      ))}
+
+      {/* Add Custom Section Button */}
+      <Button type="button" variant="outline" className="w-full gap-2 border-dashed" onClick={addCustomSection}>
+        <Plus className="h-4 w-4" /> Add Custom Section
+      </Button>
 
       {/* Bottom Actions */}
       <div className="flex justify-end gap-3 pb-8">
