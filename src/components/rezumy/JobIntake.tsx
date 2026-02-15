@@ -21,11 +21,18 @@ export default function JobIntake() {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  // Try to extract a URL from pasted text
+  const extractUrlFromText = (text: string): string | undefined => {
+    const urlMatch = text.match(/https?:\/\/[^\s]+/);
+    return urlMatch ? urlMatch[0] : undefined;
+  };
+
   const extractFromText = async (text: string) => {
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('extract-job', { body: { text } });
       if (error) throw error;
+      const detectedUrl = extractUrlFromText(text);
       const job: JobDescription = {
         id: `job-${Date.now()}`,
         title: data.title || 'Unknown Title',
@@ -35,6 +42,7 @@ export default function JobIntake() {
         responsibilities: data.responsibilities || [],
         skills: data.skills || [],
         rawText: text,
+        url: detectedUrl,
       };
       setParsed(job);
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
@@ -128,6 +136,15 @@ export default function JobIntake() {
             <div><span className="text-sm font-medium text-muted-foreground">Job Title</span><p className="font-medium">{parsed.title}</p></div>
             <div><span className="text-sm font-medium text-muted-foreground">Company</span><p className="font-medium">{parsed.company}</p></div>
             <div><span className="text-sm font-medium text-muted-foreground">Location</span><p className="font-medium">{parsed.location}</p></div>
+            <div className="sm:col-span-2">
+              <span className="text-sm font-medium text-muted-foreground">Job URL</span>
+              <Input
+                placeholder="https://careers.example.com/job/12345"
+                value={parsed.url || ''}
+                onChange={(e) => setParsed({ ...parsed, url: e.target.value })}
+                className="mt-1"
+              />
+            </div>
           </div>
           <div>
             <span className="text-sm font-medium text-muted-foreground">Key Requirements</span>
