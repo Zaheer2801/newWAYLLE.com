@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, X, Undo, CheckCheck, RotateCcw, Eye, FileText, Pencil, Download } from 'lucide-react';
+import { Check, X, Undo, CheckCheck, RotateCcw, Eye, FileText, Pencil, Download, Plus, Minus, Briefcase, GraduationCap, Wrench, Award, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { Suggestion } from '@/types/resume';
+import { Suggestion, ResumeContent, Experience, Education, SkillCategory, CustomSection } from '@/types/resume';
 import ScorePanel from './ScorePanel';
 
 function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
@@ -90,8 +92,25 @@ function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
   );
 }
 
+function AddRemoveBtn({ onAdd, onRemove, showRemove = true }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean }) {
+  return (
+    <div className="flex gap-1">
+      {showRemove && onRemove && (
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onRemove}>
+          <Minus className="h-4 w-4" />
+        </Button>
+      )}
+      {onAdd && (
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-primary hover:text-primary" onClick={onAdd}>
+          <Plus className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function ResumeEditor() {
-  const { getSelectedResume, suggestions, acceptSuggestion, rejectSuggestion, editSuggestion, acceptAll, resetSuggestions, setView, isAiLoading } = useApp();
+  const { getSelectedResume, selectedResumeId, updateResumeContent, suggestions, acceptSuggestion, rejectSuggestion, editSuggestion, acceptAll, resetSuggestions, setView, isAiLoading } = useApp();
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const resume = getSelectedResume();
 
@@ -106,6 +125,73 @@ export default function ResumeEditor() {
       </div>
     );
   }
+
+  const content = resume.content;
+
+  const updateContent = (updated: ResumeContent) => {
+    if (selectedResumeId) updateResumeContent(selectedResumeId, updated);
+  };
+
+  // Bullet helpers
+  const addBullet = (expIdx: number) => {
+    const exp = [...content.experience];
+    exp[expIdx] = { ...exp[expIdx], bullets: [...exp[expIdx].bullets, ''] };
+    updateContent({ ...content, experience: exp });
+  };
+  const removeBullet = (expIdx: number, bulletIdx: number) => {
+    const exp = [...content.experience];
+    exp[expIdx] = { ...exp[expIdx], bullets: exp[expIdx].bullets.filter((_, i) => i !== bulletIdx) };
+    updateContent({ ...content, experience: exp });
+  };
+  const addExperience = () => {
+    updateContent({ ...content, experience: [...content.experience, { title: '', company: '', location: '', dateRange: '', bullets: [''] }] });
+  };
+  const removeExperience = (idx: number) => {
+    updateContent({ ...content, experience: content.experience.filter((_, i) => i !== idx) });
+  };
+
+  // Education helpers
+  const addEducation = () => {
+    updateContent({ ...content, education: [...content.education, { degree: '', university: '', location: '', year: '' }] });
+  };
+  const removeEducation = (idx: number) => {
+    updateContent({ ...content, education: content.education.filter((_, i) => i !== idx) });
+  };
+
+  // Skills helpers
+  const addSkillCategory = () => {
+    updateContent({ ...content, skills: [...content.skills, { category: '', skills: [] }] });
+  };
+  const removeSkillCategory = (idx: number) => {
+    updateContent({ ...content, skills: content.skills.filter((_, i) => i !== idx) });
+  };
+
+  // Certification helpers
+  const addCertification = () => {
+    updateContent({ ...content, certifications: [...content.certifications, ''] });
+  };
+  const removeCertification = (idx: number) => {
+    updateContent({ ...content, certifications: content.certifications.filter((_, i) => i !== idx) });
+  };
+
+  // Custom section helpers
+  const customSections = content.customSections || [];
+  const addCustomSection = () => {
+    updateContent({ ...content, customSections: [...customSections, { title: '', items: [''] }] });
+  };
+  const removeCustomSection = (idx: number) => {
+    updateContent({ ...content, customSections: customSections.filter((_, i) => i !== idx) });
+  };
+  const addCustomItem = (secIdx: number) => {
+    const sections = [...customSections];
+    sections[secIdx] = { ...sections[secIdx], items: [...sections[secIdx].items, ''] };
+    updateContent({ ...content, customSections: sections });
+  };
+  const removeCustomItem = (secIdx: number, itemIdx: number) => {
+    const sections = [...customSections];
+    sections[secIdx] = { ...sections[secIdx], items: sections[secIdx].items.filter((_, i) => i !== itemIdx) };
+    updateContent({ ...content, customSections: sections });
+  };
 
   const summarySuggestion = suggestions.find((s) => s.section === 'summary');
   const experienceSuggestions = suggestions.filter((s) => s.section === 'experience');
@@ -159,54 +245,164 @@ export default function ResumeEditor() {
           </Card>
 
           {/* Experience */}
-          {resume.content.experience.map((exp, expIdx) => (
-            <Card key={expIdx} className="p-5">
-              <h3 className="text-lg font-semibold text-foreground">{exp.title}</h3>
-              <p className="text-sm text-muted-foreground">{exp.company} | {exp.location} | {exp.dateRange}</p>
-              <div className="mt-4 space-y-3">
-                {exp.bullets.map((bullet, bulletIdx) => {
-                  const sug = experienceSuggestions.find(
-                    (s) => s.experienceIndex === expIdx && s.bulletIndex === bulletIdx
-                  );
-                  if (sug) {
-                    return (
-                      <SuggestionLine
-                        key={sug.id}
-                        suggestion={sug}
-                        onAccept={() => acceptSuggestion(sug.id)}
-                        onReject={() => rejectSuggestion(sug.id)}
-                        onUndo={() => resetSuggestions()}
-                        onEdit={(text) => editSuggestion(sug.id, text)}
-                      />
-                    );
-                  }
-                  return (
-                    <p key={bulletIdx} className="rounded-lg bg-muted p-3 text-sm text-foreground">• {bullet}</p>
-                  );
-                })}
-              </div>
-            </Card>
-          ))}
-
-          {/* Education & Skills */}
           <Card className="p-5">
-            <h3 className="text-lg font-semibold text-foreground">Education</h3>
-            {resume.content.education.map((edu, i) => (
-              <p key={i} className="mt-2 text-sm text-foreground">{edu.degree} — {edu.university}, {edu.year}</p>
-            ))}
-          </Card>
-
-          <Card className="p-5">
-            <h3 className="text-lg font-semibold text-foreground">Skills</h3>
-            <div className="mt-2 space-y-2">
-              {resume.content.skills.map((cat) => (
-                <div key={cat.category}>
-                  <span className="text-sm font-medium text-muted-foreground">{cat.category}: </span>
-                  <span className="text-sm text-foreground">{cat.skills.join(', ')}</span>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                <Briefcase className="h-5 w-5 text-primary" /> Experience ({content.experience.length})
+              </h3>
+              <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addExperience}>
+                <Plus className="h-4 w-4" /> Add
+              </Button>
+            </div>
+            <div className="space-y-6">
+              {content.experience.map((exp, expIdx) => (
+                <div key={expIdx} className="rounded-lg border bg-accent/30 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <h4 className="text-lg font-semibold text-foreground">{exp.title || 'New Experience'}</h4>
+                      <p className="text-sm text-muted-foreground">{exp.company} | {exp.location} | {exp.dateRange}</p>
+                    </div>
+                    <AddRemoveBtn onRemove={() => removeExperience(expIdx)} showRemove={content.experience.length > 1} />
+                  </div>
+                  <div className="mt-3 space-y-3">
+                    {exp.bullets.map((bullet, bulletIdx) => {
+                      const sug = experienceSuggestions.find(
+                        (s) => s.experienceIndex === expIdx && s.bulletIndex === bulletIdx
+                      );
+                      if (sug) {
+                        return (
+                          <div key={sug.id} className="flex items-start gap-2">
+                            <div className="flex-1">
+                              <SuggestionLine
+                                suggestion={sug}
+                                onAccept={() => acceptSuggestion(sug.id)}
+                                onReject={() => rejectSuggestion(sug.id)}
+                                onUndo={() => resetSuggestions()}
+                                onEdit={(text) => editSuggestion(sug.id, text)}
+                              />
+                            </div>
+                            {exp.bullets.length > 1 && (
+                              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                                <Minus className="h-3 w-3" />
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div key={bulletIdx} className="flex items-start gap-2">
+                          <p className="flex-1 rounded-lg bg-muted p-3 text-sm text-foreground">• {bullet}</p>
+                          {exp.bullets.length > 1 && (
+                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <Button type="button" variant="ghost" size="sm" className="gap-1 text-primary" onClick={() => addBullet(expIdx)}>
+                      <Plus className="h-3 w-3" /> Add Bullet
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
           </Card>
+
+          {/* Education */}
+          <Card className="p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                <GraduationCap className="h-5 w-5 text-primary" /> Education ({content.education.length})
+              </h3>
+              <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addEducation}>
+                <Plus className="h-4 w-4" /> Add
+              </Button>
+            </div>
+            {content.education.map((edu, i) => (
+              <div key={i} className="flex items-center justify-between mt-2">
+                <p className="text-sm text-foreground">{edu.degree} — {edu.university}, {edu.year}</p>
+                <AddRemoveBtn onRemove={() => removeEducation(i)} showRemove={content.education.length > 1} />
+              </div>
+            ))}
+          </Card>
+
+          {/* Skills */}
+          <Card className="p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                <Wrench className="h-5 w-5 text-primary" /> Skills ({content.skills.length} categories)
+              </h3>
+              <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addSkillCategory}>
+                <Plus className="h-4 w-4" /> Add Category
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {content.skills.map((cat, idx) => (
+                <div key={idx} className="flex items-center justify-between">
+                  <div>
+                    <span className="text-sm font-medium text-muted-foreground">{cat.category}: </span>
+                    <span className="text-sm text-foreground">{cat.skills.join(', ')}</span>
+                  </div>
+                  <AddRemoveBtn onRemove={() => removeSkillCategory(idx)} showRemove={content.skills.length > 1} />
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {/* Certifications */}
+          {content.certifications.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                  <Award className="h-5 w-5 text-primary" /> Certifications ({content.certifications.length})
+                </h3>
+                <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addCertification}>
+                  <Plus className="h-4 w-4" /> Add
+                </Button>
+              </div>
+              {content.certifications.map((cert, idx) => (
+                <div key={idx} className="flex items-center justify-between mt-2">
+                  <p className="text-sm text-foreground">• {cert}</p>
+                  <AddRemoveBtn onRemove={() => removeCertification(idx)} />
+                </div>
+              ))}
+            </Card>
+          )}
+
+          {/* Custom Sections */}
+          {customSections.map((section, secIdx) => (
+            <Card key={secIdx} className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                  <Layers className="h-5 w-5 text-primary" /> {section.title || 'Custom Section'}
+                </h3>
+                <div className="flex gap-1">
+                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomSection(secIdx)}>
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+              {section.items.map((item, itemIdx) => (
+                <div key={itemIdx} className="flex items-start justify-between mt-2 gap-2">
+                  <p className="text-sm text-foreground flex-1">• {item}</p>
+                  {section.items.length > 1 && (
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomItem(secIdx, itemIdx)}>
+                      <Minus className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button type="button" variant="ghost" size="sm" className="gap-1 mt-2 text-primary" onClick={() => addCustomItem(secIdx)}>
+                <Plus className="h-3 w-3" /> Add Item
+              </Button>
+            </Card>
+          ))}
+
+          {/* Add Custom Section */}
+          <Button type="button" variant="outline" className="w-full gap-2 border-dashed" onClick={addCustomSection}>
+            <Plus className="h-4 w-4" /> Add Custom Section
+          </Button>
         </div>
 
         {/* Score Panel - Right */}

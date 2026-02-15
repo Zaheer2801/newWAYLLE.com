@@ -14,6 +14,7 @@ interface AppContextType {
   addResume: (r: Resume) => void;
   deleteResume: (id: string) => void;
   renameResume: (id: string, name: string) => void;
+  updateResumeContent: (id: string, content: ResumeContent) => void;
   currentJob: JobDescription | null;
   setCurrentJob: (j: JobDescription | null) => void;
   matchResults: MatchResult[];
@@ -93,6 +94,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const renameResume = useCallback((id: string, name: string) => {
     setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, filename: name } : r)));
+  }, []);
+  const updateResumeContent = useCallback((id: string, content: ResumeContent) => {
+    setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, content } : r)));
   }, []);
 
   const setPendingResume = useCallback((filename: string, data: ResumeContent) => {
@@ -226,7 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider
       value={{
-        session, sessionLoading, view, setView, resumes, addResume, deleteResume, renameResume,
+        session, sessionLoading, view, setView, resumes, addResume, deleteResume, renameResume, updateResumeContent,
         currentJob, setCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,
         generateOptimizations, acceptSuggestion, rejectSuggestion, editSuggestion,
