@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2, FolderOpen } from 'lucide-react';
 import OnboardingGuide from './OnboardingGuide';
 import ResumeRepository from './ResumeRepository';
+import StickFigureAnimation from './StickFigureAnimation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -67,7 +68,7 @@ export default function Dashboard() {
     const file = files[0]; // Process one at a time for review
 
     setIsAiLoading(true);
-    toast({ title: 'Extracting resume...', description: 'AI is parsing your resume content.' });
+    toast({ title: 'Extracting resume...', description: 'Parsing your resume content.' });
 
     try {
       const text = await extractTextFromFile(file);
@@ -146,9 +147,11 @@ export default function Dashboard() {
                 <>
                   <Loader2 className="h-10 w-10 text-primary animate-spin" />
                   <div className="text-center">
-                    <p className="font-medium text-foreground">Extracting resume with AI...</p>
+                    <p className="font-medium text-foreground">Extracting resume...</p>
                     <p className="text-sm text-muted-foreground">This may take a few seconds</p>
                   </div>
+                  {/* Stick figure animation */}
+                  <StickFigureAnimation />
                 </>
               ) : (
                 <>

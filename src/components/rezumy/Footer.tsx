@@ -18,7 +18,7 @@ export default function Footer() {
           </button>
         </div>
         <p className="text-[10px] text-muted-foreground/40 text-center">
-          AI can make mistakes. Please verify important information.
+          Results may vary. Please verify important information.
         </p>
       </div>
     </footer>

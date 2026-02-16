@@ -120,7 +120,7 @@ export default function ResumeEditor() {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        <p className="text-lg font-medium text-foreground">AI is generating tailored suggestions...</p>
+        <p className="text-lg font-medium text-foreground">Generating tailored suggestions...</p>
         <p className="text-sm text-muted-foreground">Analyzing your resume against the job description</p>
       </div>
     );
