@@ -47,7 +47,7 @@ export default function LandingPage() {
 
   return (
     <div className="overflow-hidden relative">
-      <SplashCursor />
+      <SplashCursor SIM_RESOLUTION={64} DYE_RESOLUTION={512} PRESSURE_ITERATIONS={10} />
 
       {/* Full-page grid pattern */}
       <div className="absolute inset-0 opacity-[0.03] pointer-events-none z-0" style={{
