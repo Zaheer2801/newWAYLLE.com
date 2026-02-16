@@ -1,23 +1,31 @@
+import { lazy, Suspense } from 'react';
 import { useApp } from '@/context/AppContext';
 import Header from '@/components/rezumy/Header';
 import Footer from '@/components/rezumy/Footer';
 import LandingPage from '@/components/rezumy/LandingPage';
-import Dashboard from '@/components/rezumy/Dashboard';
-import ResumeReview from '@/components/rezumy/ResumeReview';
-import JobIntake from '@/components/rezumy/JobIntake';
-import MatchResults from '@/components/rezumy/MatchResults';
-import ResumeEditor from '@/components/rezumy/ResumeEditor';
-import ResumePreview from '@/components/rezumy/ResumePreview';
-import HistoryDashboard from '@/components/rezumy/HistoryDashboard';
-import AdminPanel from '@/components/rezumy/AdminPanel';
-import WaylleChat from '@/components/rezumy/WaylleChat';
 import Auth from '@/pages/Auth';
 import { AnimatePresence, motion } from 'framer-motion';
+
+// Lazy-load heavy components for faster initial load
+const Dashboard = lazy(() => import('@/components/rezumy/Dashboard'));
+const ResumeReview = lazy(() => import('@/components/rezumy/ResumeReview'));
+const JobIntake = lazy(() => import('@/components/rezumy/JobIntake'));
+const MatchResults = lazy(() => import('@/components/rezumy/MatchResults'));
+const ResumeEditor = lazy(() => import('@/components/rezumy/ResumeEditor'));
+const ResumePreview = lazy(() => import('@/components/rezumy/ResumePreview'));
+const HistoryDashboard = lazy(() => import('@/components/rezumy/HistoryDashboard'));
+const AdminPanel = lazy(() => import('@/components/rezumy/AdminPanel'));
+const WaylleChat = lazy(() => import('@/components/rezumy/WaylleChat'));
+
+const LoadingSpinner = () => (
+  <div className="flex min-h-[50vh] items-center justify-center">
+    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+  </div>
+);
 
 export default function Index() {
   const { view, session, sessionLoading } = useApp();
 
-  // Show loading while checking session
   if (sessionLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -26,7 +34,6 @@ export default function Index() {
     );
   }
 
-  // Landing page is always accessible
   if (view === 'home') {
     return (
       <div className="flex min-h-screen flex-col bg-background">
@@ -35,12 +42,13 @@ export default function Index() {
           <LandingPage />
         </main>
         <Footer />
-        <WaylleChat />
+        <Suspense fallback={null}>
+          <WaylleChat />
+        </Suspense>
       </div>
     );
   }
 
-  // All other views require authentication
   if (!session) {
     return <Auth />;
   }
@@ -49,27 +57,31 @@ export default function Index() {
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
       <main className="flex-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={view}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.2 }}
-          >
-            {view === 'dashboard' && <Dashboard />}
-            {view === 'resume-review' && <ResumeReview />}
-            {view === 'job-intake' && <JobIntake />}
-            {view === 'matching' && <MatchResults />}
-            {view === 'editor' && <ResumeEditor />}
-            {view === 'preview' && <ResumePreview />}
-            {view === 'history' && <HistoryDashboard />}
-            {view === 'admin' && <AdminPanel />}
-          </motion.div>
-        </AnimatePresence>
+        <Suspense fallback={<LoadingSpinner />}>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={view}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.2 }}
+            >
+              {view === 'dashboard' && <Dashboard />}
+              {view === 'resume-review' && <ResumeReview />}
+              {view === 'job-intake' && <JobIntake />}
+              {view === 'matching' && <MatchResults />}
+              {view === 'editor' && <ResumeEditor />}
+              {view === 'preview' && <ResumePreview />}
+              {view === 'history' && <HistoryDashboard />}
+              {view === 'admin' && <AdminPanel />}
+            </motion.div>
+          </AnimatePresence>
+        </Suspense>
       </main>
       <Footer />
-      <WaylleChat />
+      <Suspense fallback={null}>
+        <WaylleChat />
+      </Suspense>
     </div>
   );
 }
