@@ -14,26 +14,11 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<'login' | 'setup'>('login');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      if (mode === 'setup') {
-        const { data, error } = await supabase.auth.signUp({
-          email, password,
-          options: { emailRedirectTo: window.location.origin }
-        });
-        if (error) {
-          toast({ title: 'Setup failed', description: error.message, variant: 'destructive' });
-        } else {
-          toast({ title: 'Account created!', description: 'Now sign in with these credentials.' });
-          setMode('login');
-        }
-        return;
-      }
-
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         toast({ title: 'Login failed', description: error.message, variant: 'destructive' });
@@ -68,7 +53,7 @@ export default function AdminLogin() {
         <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-lg shadow-primary/25">
           <Shield className="h-7 w-7 text-primary-foreground" />
         </div>
-        <h1 className="text-2xl font-bold text-foreground">{mode === 'setup' ? 'Create Admin Account' : 'Admin Access'}</h1>
+        <h1 className="text-2xl font-bold text-foreground">Admin Access</h1>
         <p className="mt-2 text-sm text-muted-foreground">Restricted to authorized administrators only</p>
 
         <form onSubmit={handleLogin} className="mt-8 space-y-4 text-left">
@@ -81,16 +66,9 @@ export default function AdminLogin() {
             <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
           </div>
           <Button type="submit" disabled={loading} size="lg" className="w-full">
-            {loading ? 'Please wait...' : mode === 'setup' ? 'Create Account' : 'Sign In'}
+            {loading ? 'Signing in...' : 'Sign In'}
           </Button>
         </form>
-        <button
-          type="button"
-          onClick={() => setMode(mode === 'login' ? 'setup' : 'login')}
-          className="mt-4 text-xs text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {mode === 'login' ? 'First time? Create admin account' : 'Back to login'}
-        </button>
       </Card>
     </div>
   );
