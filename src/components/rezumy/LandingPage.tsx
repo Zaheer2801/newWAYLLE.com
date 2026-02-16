@@ -124,8 +124,11 @@ export default function LandingPage() {
       </section>
 
       {/* How It Works — Dynamic Tiles */}
-      <section className="relative py-16 sm:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <section className="relative py-20 sm:py-32">
+        {/* Section glass backdrop */}
+        <div className="absolute inset-x-0 top-8 bottom-8 mx-4 sm:mx-8 rounded-3xl bg-card/30 backdrop-blur-xl border border-border/30 pointer-events-none" />
+
+        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -140,13 +143,19 @@ export default function LandingPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-center text-muted-foreground mb-12 sm:mb-20 max-w-md mx-auto text-sm sm:text-base"
+            className="text-center text-muted-foreground mb-14 sm:mb-20 max-w-md mx-auto text-sm sm:text-base"
           >
             Four simple steps to land your dream job
           </motion.p>
 
-          {/* Connecting line (desktop only) */}
-          <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-[58%] w-[60%] h-px bg-gradient-to-r from-transparent via-emerald-500/20 to-transparent" />
+          {/* Connecting line with dots (desktop only) */}
+          <div className="hidden lg:flex absolute left-1/2 -translate-x-1/2 top-[60%] w-[65%] items-center justify-between z-0">
+            <div className="absolute inset-x-0 top-1/2 h-[2px] bg-gradient-to-r from-emerald-500/5 via-emerald-500/30 to-emerald-500/5" />
+            <div className="absolute inset-x-0 top-1/2 h-[1px] bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent blur-sm" />
+            {[0, 1, 2, 3].map((dot) => (
+              <div key={dot} className="relative z-10 h-3 w-3 rounded-full bg-emerald-500/40 ring-4 ring-emerald-500/10 shadow-lg shadow-emerald-500/20" />
+            ))}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
             {steps.map((step, i) => (
@@ -156,25 +165,29 @@ export default function LandingPage() {
                 whileInView={{ opacity: 1, y: 0, scale: 1 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: i * 0.15, type: 'spring', stiffness: 100 }}
-                whileHover={{ y: -10, scale: 1.04 }}
-                className="group relative rounded-2xl border border-border/60 bg-card/60 backdrop-blur-md p-7 overflow-hidden cursor-default shadow-sm hover:shadow-xl hover:shadow-emerald-500/5 transition-shadow duration-500"
+                whileHover={{ y: -12, scale: 1.04 }}
+                className="group relative rounded-2xl border border-border/40 bg-card/40 backdrop-blur-2xl p-8 overflow-hidden cursor-default shadow-md shadow-black/5 hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500"
               >
-                {/* Glow effect on hover */}
+                {/* Glass inner glow */}
+                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.07] to-transparent pointer-events-none" />
+                {/* Hover glow */}
                 <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/10 group-hover:to-teal-500/5 transition-all duration-500" />
 
                 {/* Step number watermark */}
-                <span className="absolute top-3 right-4 text-6xl font-black text-foreground/[0.04] group-hover:text-emerald-400/15 transition-colors duration-500 select-none">
+                <span className="absolute top-2 right-3 text-7xl font-black text-foreground/[0.03] group-hover:text-emerald-400/15 transition-colors duration-500 select-none">
                   {String(i + 1).padStart(2, '0')}
                 </span>
 
                 <div className="relative z-10">
-                  <div className="mb-6 flex h-13 w-13 items-center justify-center rounded-xl bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-all duration-300 ring-1 ring-emerald-500/20 group-hover:ring-emerald-500/40 group-hover:shadow-lg group-hover:shadow-emerald-500/10">
+                  <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-all duration-300 ring-1 ring-emerald-500/20 group-hover:ring-emerald-500/50 group-hover:shadow-xl group-hover:shadow-emerald-500/15 backdrop-blur-sm">
                     <step.icon className="h-6 w-6 text-emerald-400 group-hover:scale-110 transition-transform duration-300" />
                   </div>
                   <h3 className="text-lg font-bold text-foreground mb-2">{step.title}</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed">{step.desc}</p>
                 </div>
 
+                {/* Top accent line */}
+                <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/10 to-transparent" />
                 {/* Bottom accent bar */}
                 <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-500/0 to-transparent group-hover:via-emerald-500/60 transition-all duration-500" />
               </motion.div>
@@ -184,8 +197,11 @@ export default function LandingPage() {
       </section>
 
       {/* Pricing Section */}
-      <section className="relative py-16 sm:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <section className="relative py-20 sm:py-32">
+        {/* Section glass backdrop */}
+        <div className="absolute inset-x-0 top-8 bottom-8 mx-4 sm:mx-8 rounded-3xl bg-card/30 backdrop-blur-xl border border-border/30 pointer-events-none" />
+
+        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -200,7 +216,7 @@ export default function LandingPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-center text-muted-foreground mb-12 sm:mb-20 max-w-md mx-auto text-sm sm:text-base"
+            className="text-center text-muted-foreground mb-14 sm:mb-20 max-w-md mx-auto text-sm sm:text-base"
           >
             Start free, upgrade when you need more
           </motion.p>
@@ -336,35 +352,54 @@ function PricingCard({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ duration: 0.5, delay, type: 'spring', stiffness: 120 }}
-      whileHover={{ y: -6, scale: 1.02 }}
-      className={`group relative rounded-2xl border p-7 flex flex-col backdrop-blur-md transition-shadow duration-500 ${
+      whileHover={{ y: -8, scale: 1.03 }}
+      className={`group relative rounded-2xl border p-7 flex flex-col backdrop-blur-2xl transition-all duration-500 ${
         popular
-          ? 'border-emerald-500/60 bg-emerald-500/[0.06] shadow-xl shadow-emerald-500/10 hover:shadow-2xl hover:shadow-emerald-500/15'
-          : 'border-border/60 bg-card/60 shadow-sm hover:shadow-lg hover:shadow-emerald-500/5'
+          ? 'border-emerald-500/50 bg-emerald-500/[0.08] shadow-xl shadow-emerald-500/15 hover:shadow-2xl hover:shadow-emerald-500/20 ring-1 ring-emerald-500/20'
+          : 'border-border/40 bg-card/40 shadow-md shadow-black/5 hover:shadow-xl hover:shadow-emerald-500/10'
       }`}
     >
+      {/* Glass inner highlight */}
+      <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.07] to-transparent pointer-events-none" />
       {/* Hover glow */}
-      <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/5 group-hover:to-teal-500/5 transition-all duration-500 pointer-events-none" />
+      <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/8 group-hover:to-teal-500/5 transition-all duration-500 pointer-events-none" />
 
       {popular && (
-        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-semibold px-4 py-1.5 rounded-full flex items-center gap-1.5 shadow-lg shadow-emerald-500/25">
-          <Crown className="h-3 w-3" /> Best Value
-        </span>
+        <motion.span
+          initial={{ scale: 0.8, opacity: 0 }}
+          whileInView={{ scale: 1, opacity: 1 }}
+          viewport={{ once: true }}
+          transition={{ delay: delay + 0.3, type: 'spring', stiffness: 200 }}
+          className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-bold px-5 py-2 rounded-full flex items-center gap-2 shadow-xl shadow-emerald-500/30 ring-2 ring-emerald-400/20"
+        >
+          <Crown className="h-3.5 w-3.5" /> Best Value
+        </motion.span>
       )}
+
+      {/* Top accent line */}
+      <div className={`absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent ${popular ? 'via-emerald-400/30' : 'via-white/10'} to-transparent`} />
+
       <h3 className="text-lg font-bold text-foreground relative z-10">{name}</h3>
       <div className="mt-3 relative z-10">
         <span className="text-3xl font-black text-foreground">{price}</span>
         <span className="text-sm text-muted-foreground ml-2">/ {priceSub}</span>
       </div>
-      <ul className="mt-6 space-y-3.5 flex-1 relative z-10">
+
+      <div className="mt-5 mb-6 h-[1px] bg-gradient-to-r from-transparent via-border/60 to-transparent relative z-10" />
+
+      <ul className="space-y-3.5 flex-1 relative z-10">
         {features.map((f) => (
           <li key={f.text} className="flex items-center gap-2.5 text-sm">
             {f.included ? (
-              <Check className="h-4 w-4 text-emerald-400 shrink-0" />
+              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 shrink-0">
+                <Check className="h-3 w-3 text-emerald-400" />
+              </div>
             ) : (
-              <X className="h-4 w-4 text-muted-foreground/40 shrink-0" />
+              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-muted-foreground/10 shrink-0">
+                <X className="h-3 w-3 text-muted-foreground/40" />
+              </div>
             )}
-            <span className={f.included ? 'text-foreground/70' : 'text-muted-foreground/50'} dangerouslySetInnerHTML={{ __html: f.text.replace(/(\d+)/g, '<strong class="font-bold">$1</strong>') }} />
+            <span className={f.included ? 'text-foreground/80' : 'text-muted-foreground/50'} dangerouslySetInnerHTML={{ __html: f.text.replace(/(\d+)/g, '<strong class="font-bold">$1</strong>') }} />
           </li>
         ))}
       </ul>
@@ -372,10 +407,10 @@ function PricingCard({
         <Button
           className={`mt-7 w-full transition-all duration-300 rounded-xl h-11 ${
             popular
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow-lg hover:shadow-xl hover:shadow-emerald-500/25'
+              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow-lg hover:shadow-xl hover:shadow-emerald-500/30 ring-1 ring-white/10'
               : isEnterprise
-                ? 'bg-card hover:bg-muted text-foreground border border-border hover:shadow-md'
-                : 'bg-card hover:bg-muted text-foreground border border-border hover:shadow-md'
+                ? 'bg-card/60 hover:bg-card/80 text-foreground border border-border/60 hover:shadow-lg backdrop-blur-sm'
+                : 'bg-card/60 hover:bg-card/80 text-foreground border border-border/60 hover:shadow-lg backdrop-blur-sm'
           }`}
           onClick={onCta}
           disabled={ctaLoading}
@@ -386,7 +421,7 @@ function PricingCard({
       </motion.div>
 
       {/* Bottom accent bar */}
-      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-500/0 to-transparent group-hover:via-emerald-500/40 transition-all duration-500 rounded-b-2xl" />
+      <div className={`absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent ${popular ? 'via-emerald-500/50' : 'via-emerald-500/0 group-hover:via-emerald-500/40'} to-transparent transition-all duration-500 rounded-b-2xl`} />
     </motion.div>
   );
 }
