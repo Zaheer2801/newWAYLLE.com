@@ -8,12 +8,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useApp } from '@/context/AppContext';
 
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
-
 interface PricingDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,75 +49,30 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
   const { toast } = useToast();
   const { setView, session } = useApp();
 
-  const loadRazorpayScript = (): Promise<boolean> => {
-    return new Promise((resolve) => {
-      if (window.Razorpay) { resolve(true); return; }
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
-
   const handlePurchase = async (planId: string) => {
     setLoading(planId);
     try {
-      const loaded = await loadRazorpayScript();
-      if (!loaded) { toast({ title: 'Failed to load payment gateway', variant: 'destructive' }); return; }
-
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { toast({ title: 'Please sign in first', variant: 'destructive' }); return; }
 
-      const { data, error } = await supabase.functions.invoke('create-razorpay-order', {
-        body: { plan_id: planId },
+      const { data, error } = await supabase.functions.invoke('create-dodo-checkout', {
+        body: {
+          plan_id: planId,
+          return_url: window.location.origin + '/?payment=success',
+        },
       });
 
       if (error || data?.error) {
-        toast({ title: data?.error || 'Failed to create order', variant: 'destructive' });
+        toast({ title: data?.error || 'Failed to create checkout', variant: 'destructive' });
         return;
       }
 
-      // Close dialog BEFORE opening Razorpay to avoid focus trap conflict
-      onOpenChange(false);
-
-      // Small delay to let dialog unmount
-      await new Promise(r => setTimeout(r, 200));
-
-      const options = {
-        key: data.key_id,
-        amount: data.amount,
-        currency: data.currency,
-        name: 'ProudCV',
-        description: planId === 'plan_25' ? '25 Resumes Pack' : planId === 'plan_50' ? '50 Resumes Pack' : '100 Resumes Pack',
-        order_id: data.order_id,
-        handler: async (response: any) => {
-          const { error: verifyError } = await supabase.functions.invoke('verify-razorpay-payment', {
-            body: {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              plan_id: planId,
-            },
-          });
-          if (verifyError) {
-            toast({ title: 'Payment verification failed', variant: 'destructive' });
-          } else {
-            toast({ title: 'Payment successful! Your plan has been upgraded.' });
-            onSuccess();
-            onOpenChange(false);
-          }
-        },
-        prefill: {
-          email: session.user.email,
-          name: session.user.user_metadata?.full_name || '',
-          contact: '',
-        },
-        theme: { color: '#10b981' },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      if (data?.checkout_url) {
+        // Redirect to DODO Payments checkout
+        window.location.href = data.checkout_url;
+      } else {
+        toast({ title: 'No checkout URL received', variant: 'destructive' });
+      }
     } catch (err) {
       toast({ title: 'Something went wrong', variant: 'destructive' });
     } finally {
@@ -182,10 +131,9 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
                   return;
                 }
 
-                // Determine how many resumes to add
                 const resumesToAdd = promo.extra_resumes > 0
                   ? promo.extra_resumes
-                  : (promo.discount_percent >= 100 ? 50 : 0); // 100% discount = free Pro plan (50 resumes)
+                  : (promo.discount_percent >= 100 ? 50 : 0);
 
                 if (resumesToAdd > 0) {
                   const { data: sub } = await (supabase as any)
@@ -210,7 +158,6 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
                   }
                 }
 
-                // Increment times_used
                 await (supabase as any).from('promo_codes').update({
                   times_used: promo.times_used + 1,
                 }).eq('id', promo.id);
