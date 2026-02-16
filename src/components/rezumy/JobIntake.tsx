@@ -48,7 +48,7 @@ export default function JobIntake() {
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
       logActivity('job_parsed', { jobTitle: job.title, company: job.company });
     } catch (err) {
-      console.error('AI extraction failed, using mock:', err);
+      console.error('Extraction failed, using mock:', err);
       setParsed({ ...mockJobDescription, id: `job-${Date.now()}`, rawText: text });
       toast({ title: 'Job parsed', description: 'Extracted job details successfully.' });
     } finally {

@@ -13,13 +13,13 @@ const steps = [
   {
     num: 2,
     title: 'Add a Job Description',
-    desc: 'Click "Optimize for Job" and paste the job URL or description you\'re targeting. Our AI scrapes the details automatically.',
+    desc: 'Click "Optimize for Job" and paste the job URL or description you\'re targeting. We scrape the details automatically.',
     icon: Briefcase,
   },
   {
     num: 3,
-    title: 'Review AI Suggestions',
-    desc: 'Our AI will analyze your resume against the job posting and suggest targeted improvements to boost your match score.',
+    title: 'Review Suggestions',
+    desc: 'Your resume will be analyzed against the job posting with targeted improvements to boost your match score.',
     icon: Sparkles,
   },
   {

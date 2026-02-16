@@ -20,7 +20,7 @@ const plans = [
     name: 'Premium',
     priceUSD: '$4.99',
     resumes: 25,
-    features: ['25 AI-tailored resumes', 'Full history access', 'Excel export'],
+    features: ['25 tailored resumes', 'Full history access', 'Excel export'],
     popular: false,
   },
   {
@@ -28,7 +28,7 @@ const plans = [
     name: 'Pro',
     priceUSD: '$8.99',
     resumes: 50,
-    features: ['50 AI-tailored resumes', 'Full history access', 'Excel export', 'Priority support'],
+    features: ['50 tailored resumes', 'Full history access', 'Excel export', 'Priority support'],
     popular: false,
   },
   {
@@ -36,7 +36,7 @@ const plans = [
     name: 'Elite',
     priceUSD: '$13.99',
     resumes: 100,
-    features: ['100 AI-tailored resumes', 'Full history access', 'Excel export', 'Priority support', 'Best value'],
+    features: ['100 tailored resumes', 'Full history access', 'Excel export', 'Priority support', 'Best value'],
     popular: true,
   },
 ];
