@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, X, Send, Bot, User, AlertTriangle } from 'lucide-react';
+import { MessageCircle, X, Send, Bot, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
+import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 
 interface Message {
@@ -21,6 +22,13 @@ const jokes = [
   "How does a resume flirt? 'Are you a job posting? Because you check all my boxes!' ✅",
   "What's the best font for a resume? 'Hire Sans'! 🖋️",
   "Why was the resume so confident? It had great references! 💪",
+  "Why did the HR manager bring a broom? To sweep the competition! 🧹",
+  "What do you call a resume with no experience? A blank canvas of potential! 🎨",
+  "Why did the interviewer go to the gym? To exercise better judgment! 🏋️",
+  "What's an applicant's favorite movie? The Pursuit of Happyness! 🎬",
+  "Why did the job offer break up with the candidate? Too many red flags! 🚩",
+  "What do recruiters and fishermen have in common? They both look for the best catch! 🎣",
+  "Why don't hiring managers play cards? Too many jokers in the deck! 🃏",
 ];
 
 const navigationMap: Record<string, { view: string; label: string }> = {
@@ -34,56 +42,68 @@ const navigationMap: Record<string, { view: string; label: string }> = {
   pricing: { view: 'home', label: 'Home (scroll to pricing)' },
 };
 
-function getResponse(input: string, setView: (v: any) => void, session: any): string {
+async function saveServiceRequest(message: string, session: any) {
+  try {
+    await (supabase as any).from('service_requests').insert({
+      user_id: session?.user?.id || null,
+      user_email: session?.user?.email || 'anonymous',
+      user_name: session?.user?.user_metadata?.full_name || 'Anonymous User',
+      message,
+    });
+  } catch (err) {
+    console.error('Failed to save service request:', err);
+  }
+}
+
+function getResponse(input: string, setView: (v: any) => void, session: any): { text: string; isEnquiry: boolean } {
   const lower = input.toLowerCase().trim();
 
-  // Jokes
   if (lower.includes('joke') || lower.includes('funny') || lower.includes('laugh') || lower.includes('refresh')) {
-    return jokes[Math.floor(Math.random() * jokes.length)];
+    return { text: jokes[Math.floor(Math.random() * jokes.length)], isEnquiry: false };
   }
 
-  // Navigation
   for (const [keyword, nav] of Object.entries(navigationMap)) {
     if (lower.includes(keyword)) {
       if (!session && nav.view !== 'home') {
-        return `You need to sign in first to access ${nav.label}. Click "Get Started" on the landing page to sign in with Google! 🔐`;
+        return { text: `You need to sign in first to access ${nav.label}. Click "Get Started" on the landing page to sign in with Google! 🔐`, isEnquiry: false };
       }
       setView(nav.view as any);
-      return `Taking you to **${nav.label}**! 🚀`;
+      return { text: `Taking you to **${nav.label}**! 🚀`, isEnquiry: false };
     }
   }
 
-  // Help topics
   if (lower.includes('how') && (lower.includes('work') || lower.includes('use') || lower.includes('start'))) {
-    return "Here's how ProudCV works:\n1️⃣ **Upload** your resume\n2️⃣ **Paste** the job link or description\n3️⃣ **AI optimizes** your resume\n4️⃣ **Download** and apply!\n\nSay 'dashboard' to get started!";
+    return { text: "Here's how ProudCV works:\n1️⃣ **Upload** your resume\n2️⃣ **Paste** the job link or description\n3️⃣ **AI optimizes** your resume\n4️⃣ **Download** and apply!\n\nSay 'dashboard' to get started!", isEnquiry: false };
   }
 
   if (lower.includes('price') || lower.includes('plan') || lower.includes('cost') || lower.includes('pay')) {
-    return "We have **4 plans**:\n• **Free** – 10 resumes, forever free\n• **Pro** – ₹229 for 50 resumes\n• **Elite** – ₹449 for 100 resumes (Best Value!)\n• **Enterprise** – Custom pricing\n\nSay 'pricing' to see them!";
+    return { text: "We have **4 plans**:\n• **Free** – 10 resumes, forever free\n• **Pro** – ₹229 for 50 resumes\n• **Elite** – ₹449 for 100 resumes (Best Value!)\n• **Enterprise** – Custom pricing\n\nSay 'pricing' to see them!", isEnquiry: false };
   }
 
   if (lower.includes('promo') || lower.includes('coupon') || lower.includes('discount')) {
-    return "You can apply promo codes during checkout! Just enter your code in the payment dialog and it'll be validated. 🎟️";
+    return { text: "You can apply promo codes during checkout! Just enter your code in the payment dialog and it'll be validated. 🎟️", isEnquiry: false };
   }
 
   if (lower.includes('export') || lower.includes('download')) {
-    return "You can export your tailored resume as **PDF** or **DOCX** from the Preview page. After AI optimization, click 'Preview & Download'! 📥";
+    return { text: "You can export your tailored resume as **PDF** or **DOCX** from the Preview page. After AI optimization, click 'Preview & Download'! 📥", isEnquiry: false };
   }
 
   if (lower.includes('help') || lower.includes('support') || lower.includes('issue') || lower.includes('problem') || lower.includes('bug') || lower.includes('error')) {
-    return "I'm sorry you're facing issues! Here's what I can help with:\n• **Navigation** – Say where you want to go\n• **How it works** – Say 'how does it work'\n• **Pricing** – Say 'pricing'\n\nIf I can't resolve it, say **'contact admin'** and I'll help you reach our team! 🛠️";
+    return { text: "I'm sorry you're facing issues! 🛠️ I've forwarded your message to our team. They'll look into it ASAP.\n\nIn the meantime, I can help with:\n• **Navigation** – Say where you want to go\n• **How it works** – Say 'how does it work'\n• **Pricing** – Say 'pricing'", isEnquiry: true };
   }
 
   if (lower.includes('contact admin') || lower.includes('contact team') || lower.includes('talk to human') || lower.includes('escalate') || lower.includes('admin')) {
-    return "I'll connect you with our team! Please email us at **support@proudcv.com** or use the **Contact Sales** form in the Enterprise pricing section. We'll respond within 24 hours! 📧";
+    return { text: "I've sent your request to our team! 📧 They'll respond within 24 hours. You can also email us at **support@proudcv.com**.", isEnquiry: true };
   }
 
   if (lower.includes('hi') || lower.includes('hello') || lower.includes('hey')) {
-    return "Hey there! 👋 I'm **Waylle**, your ProudCV assistant! I can help you navigate the app, tell jokes, or answer questions. What do you need?";
+    return { text: "Hey there! 👋 I'm **Waylle**, your ProudCV assistant! I can help you navigate the app, tell jokes, or answer questions. What do you need?", isEnquiry: false };
   }
 
-  return "I'm not sure I understand that. Here's what I can help with:\n• **Navigate** – 'go to dashboard', 'history', etc.\n• **Info** – 'how does it work', 'pricing'\n• **Fun** – 'tell me a joke'\n• **Issues** – 'I need help' or 'contact admin'\n\nTry one of these! 😊";
+  return { text: "I'm not sure I understand that. Here's what I can help with:\n• **Navigate** – 'go to dashboard', 'history', etc.\n• **Info** – 'how does it work', 'pricing'\n• **Fun** – 'tell me a joke'\n• **Issues** – 'I need help' or 'contact admin'\n\nTry one of these! 😊", isEnquiry: false };
 }
+
+const JOKE_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 export default function WaylleChat() {
   const { setView, session } = useApp();
@@ -93,10 +113,32 @@ export default function WaylleChat() {
   ]);
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const jokeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastJokeIndexRef = useRef(-1);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
+
+  // Auto-send jokes every 5 minutes
+  useEffect(() => {
+    jokeTimerRef.current = setInterval(() => {
+      let idx: number;
+      do {
+        idx = Math.floor(Math.random() * jokes.length);
+      } while (idx === lastJokeIndexRef.current && jokes.length > 1);
+      lastJokeIndexRef.current = idx;
+
+      setMessages((prev) => [
+        ...prev,
+        { id: `joke-${Date.now()}`, role: 'bot', text: `😄 **Random joke time!**\n\n${jokes[idx]}` },
+      ]);
+    }, JOKE_INTERVAL_MS);
+
+    return () => {
+      if (jokeTimerRef.current) clearInterval(jokeTimerRef.current);
+    };
+  }, []);
 
   const send = useCallback(() => {
     const text = input.trim();
@@ -106,8 +148,11 @@ export default function WaylleChat() {
     setInput('');
 
     setTimeout(() => {
-      const reply = getResponse(text, setView, session);
+      const { text: reply, isEnquiry } = getResponse(text, setView, session);
       setMessages((prev) => [...prev, { id: (Date.now() + 1).toString(), role: 'bot', text: reply }]);
+      if (isEnquiry) {
+        saveServiceRequest(text, session);
+      }
     }, 400);
   }, [input, setView, session]);
 
