@@ -46,8 +46,14 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="overflow-hidden">
+    <div className="overflow-hidden relative">
       <SplashCursor />
+
+      {/* Full-page grid pattern */}
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none z-0" style={{
+        backgroundImage: 'linear-gradient(hsl(var(--foreground)) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--foreground)) 1px, transparent 1px)',
+        backgroundSize: '60px 60px',
+      }} />
 
       {/* Hero Section */}
       <section className="relative min-h-[60vh] sm:min-h-[70vh] flex items-center justify-center overflow-hidden bg-background">
@@ -57,12 +63,6 @@ export default function LandingPage() {
           <div className="landing-orb landing-orb-3" />
           <div className="landing-orb landing-orb-4" />
         </div>
-
-        <div className="absolute inset-0 opacity-[0.03]" style={{
-          backgroundImage: 'linear-gradient(hsl(var(--foreground)) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--foreground)) 1px, transparent 1px)',
-          backgroundSize: '60px 60px',
-        }} />
-
         <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 text-center">
           <motion.div
             initial={{ opacity: 0, y: 40 }}
@@ -96,15 +96,26 @@ export default function LandingPage() {
               transition={{ delay: 0.7, duration: 0.6 }}
               className="mt-8 sm:mt-12"
             >
-              <Button
-                size="lg"
-                onClick={handleGetStarted}
-                disabled={signingIn}
-                className="gap-2 px-8 sm:px-12 text-base bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white border-0 shadow-xl shadow-emerald-500/20 h-12 sm:h-14 rounded-xl"
+              <motion.div
+                whileHover={{ scale: 1.06 }}
+                whileTap={{ scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 15 }}
               >
-                {signingIn ? 'Signing in...' : session ? 'Go to Dashboard' : 'Get Started'}
-                <ArrowRight className="h-5 w-5" />
-              </Button>
+                <Button
+                  size="lg"
+                  onClick={handleGetStarted}
+                  disabled={signingIn}
+                  className="gap-2 px-8 sm:px-12 text-base bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white border-0 shadow-xl shadow-emerald-500/20 h-12 sm:h-14 rounded-xl transition-shadow duration-300 hover:shadow-2xl hover:shadow-emerald-500/30"
+                >
+                  {signingIn ? 'Signing in...' : session ? 'Go to Dashboard' : 'Get Started'}
+                  <motion.span
+                    animate={{ x: [0, 4, 0] }}
+                    transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
+                  >
+                    <ArrowRight className="h-5 w-5" />
+                  </motion.span>
+                </Button>
+              </motion.div>
             </motion.div>
           </motion.div>
         </div>
@@ -348,20 +359,22 @@ function PricingCard({
           </li>
         ))}
       </ul>
-      <Button
-        className={`mt-6 w-full ${
-          popular
-            ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
-            : isEnterprise
-              ? 'bg-muted hover:bg-muted/80 text-foreground border border-border'
-              : 'bg-muted/50 hover:bg-muted text-foreground border border-border'
-        }`}
-        onClick={onCta}
-        disabled={ctaLoading}
-      >
-        {isEnterprise && <Mail className="h-4 w-4 mr-2" />}
-        {ctaLoading ? 'Signing in...' : cta}
-      </Button>
+      <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} transition={{ type: 'spring', stiffness: 400, damping: 15 }}>
+        <Button
+          className={`mt-6 w-full transition-shadow duration-300 ${
+            popular
+              ? 'bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg hover:shadow-xl hover:shadow-emerald-500/25'
+              : isEnterprise
+                ? 'bg-muted hover:bg-muted/80 text-foreground border border-border hover:shadow-md'
+                : 'bg-muted/50 hover:bg-muted text-foreground border border-border hover:shadow-md'
+          }`}
+          onClick={onCta}
+          disabled={ctaLoading}
+        >
+          {isEnterprise && <Mail className="h-4 w-4 mr-2" />}
+          {ctaLoading ? 'Signing in...' : cta}
+        </Button>
+      </motion.div>
     </motion.div>
   );
 }
