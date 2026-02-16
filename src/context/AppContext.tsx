@@ -65,6 +65,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [historyRecords, setHistoryRecords] = useState<TailoredResumeRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  // Load resumes from tailored_resumes history
+  const loadResumesFromHistory = useCallback(async () => {
+    try {
+      const { data, error } = await (supabase as any).from('tailored_resumes')
+        .select('resume_name, candidate_name, resume_content, tailored_date')
+        .order('tailored_date', { ascending: false });
+      if (error || !data) return;
+
+      // Deduplicate by candidate_name to get unique resumes
+      const seen = new Set<string>();
+      const uniqueResumes: Resume[] = [];
+      for (const record of data) {
+        if (!record.resume_content) continue;
+        const key = record.candidate_name || record.resume_name;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        uniqueResumes.push({
+          id: `history-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          filename: record.resume_name || 'Untitled Resume',
+          uploadDate: new Date(record.tailored_date).toISOString().split('T')[0],
+          fileSize: '—',
+          lastModified: new Date(record.tailored_date).toISOString().split('T')[0],
+          content: record.resume_content as ResumeContent,
+        });
+      }
+      if (uniqueResumes.length > 0) {
+        setResumes(prev => {
+          // Avoid duplicating if already loaded
+          const existingNames = new Set(prev.map(r => r.content.name));
+          const newOnes = uniqueResumes.filter(r => !existingNames.has(r.content.name));
+          return [...prev, ...newOnes];
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load resumes from history:', err);
+    }
+  }, []);
+
   // Session management
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -72,14 +110,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionLoading(false);
       if (_event === 'SIGNED_IN' && session) {
         logActivity('signed_in');
+        loadResumesFromHistory();
       }
     });
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setSessionLoading(false);
+      if (session) {
+        loadResumesFromHistory();
+      }
     });
     return () => subscription.unsubscribe();
-  }, []);
+  }, [loadResumesFromHistory]);
 
   const signOut = useCallback(async () => {
     await logActivity('signed_out');
