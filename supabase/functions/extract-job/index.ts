@@ -38,39 +38,51 @@ Deno.serve(async (req) => {
 
       const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
       if (FIRECRAWL_API_KEY) {
-        console.log("Scraping URL with Firecrawl:", url);
-        try {
-          const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              url: url.trim(),
-              formats: ['markdown'],
-              onlyMainContent: true,
-              waitFor: 5000,
-            }),
-          });
+        const maxAttempts = 2;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          console.log(`Scraping URL with Firecrawl (attempt ${attempt}):`, url);
+          try {
+            const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                url: url.trim(),
+                formats: ['markdown'],
+                onlyMainContent: true,
+                waitFor: 8000,
+              }),
+            });
 
-          if (scrapeRes.ok) {
-            const scrapeData = await scrapeRes.json();
-            const markdown = scrapeData.data?.markdown || scrapeData.markdown || '';
-            if (markdown.length > 100) {
-              jobText = markdown;
-              console.log("Successfully scraped job page, content length:", markdown.length);
+            if (scrapeRes.ok) {
+              const scrapeData = await scrapeRes.json();
+              const markdown = scrapeData.data?.markdown || scrapeData.markdown || '';
+              if (markdown.length > 100) {
+                jobText = markdown;
+                console.log("Successfully scraped job page, content length:", markdown.length);
+                break;
+              } else {
+                console.warn(`Attempt ${attempt}: Scraped content too short (${markdown.length} chars)`);
+              }
             } else {
-              console.warn("Scraped content too short, falling back to URL hint");
-              jobText = `Extract job details from this job posting URL: ${url}`;
+              console.warn(`Attempt ${attempt}: Firecrawl scrape failed with status ${scrapeRes.status}`);
+              // Consume body to avoid leak
+              await scrapeRes.text();
             }
-          } else {
-            console.warn("Firecrawl scrape failed:", scrapeRes.status);
-            jobText = `Extract job details from this job posting URL: ${url}`;
+          } catch (scrapeErr) {
+            console.error(`Attempt ${attempt}: Firecrawl error:`, scrapeErr);
           }
-        } catch (scrapeErr) {
-          console.error("Firecrawl error:", scrapeErr);
-          jobText = `Extract job details from this job posting URL: ${url}`;
+
+          if (attempt < maxAttempts) {
+            console.log("Retrying in 2 seconds...");
+            await new Promise(r => setTimeout(r, 2000));
+          }
+        }
+
+        if (!jobText || jobText.trim().length < 10) {
+          return new Response(JSON.stringify({ error: "Could not scrape the job page. Please paste the job description text instead." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
       } else {
         console.warn("FIRECRAWL_API_KEY not set, falling back to URL hint");
