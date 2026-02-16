@@ -68,33 +68,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Load resumes from tailored_resumes history
   const loadResumesFromHistory = useCallback(async () => {
     try {
-      const { data, error } = await (supabase as any).from('tailored_resumes')
-        .select('resume_name, candidate_name, resume_content, tailored_date')
-        .order('tailored_date', { ascending: false });
-      if (error || !data) return;
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
+      if (!currentSession) return;
 
-      // Deduplicate by candidate_name to get unique resumes
+      const { data, error } = await supabase.from('tailored_resumes')
+        .select('id, resume_name, candidate_name, resume_content, tailored_date')
+        .eq('user_id', currentSession.user.id)
+        .order('tailored_date', { ascending: false });
+      if (error || !data) {
+        console.error('Failed to load resumes from history:', error);
+        return;
+      }
+
+      // Deduplicate by resume_name (normalized)
       const seen = new Set<string>();
       const uniqueResumes: Resume[] = [];
       for (const record of data) {
         if (!record.resume_content) continue;
-        const key = record.candidate_name || record.resume_name;
+        const key = (record.resume_name || '').trim().toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
         uniqueResumes.push({
-          id: `history-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          id: `history-${record.id}`,
           filename: record.resume_name || 'Untitled Resume',
           uploadDate: new Date(record.tailored_date).toISOString().split('T')[0],
           fileSize: '—',
           lastModified: new Date(record.tailored_date).toISOString().split('T')[0],
-          content: record.resume_content as ResumeContent,
+          content: record.resume_content as unknown as ResumeContent,
         });
       }
       if (uniqueResumes.length > 0) {
         setResumes(prev => {
-          // Avoid duplicating if already loaded
-          const existingNames = new Set(prev.map(r => r.content.name));
-          const newOnes = uniqueResumes.filter(r => !existingNames.has(r.content.name));
+          const existingIds = new Set(prev.map(r => r.id));
+          const newOnes = uniqueResumes.filter(r => !existingIds.has(r.id));
+          if (newOnes.length === 0) return prev;
           return [...prev, ...newOnes];
         });
       }
