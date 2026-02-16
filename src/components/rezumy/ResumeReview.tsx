@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   User, Mail, Phone, MapPin, Linkedin, FileText, Briefcase,
-  GraduationCap, Wrench, Award, Check, ChevronDown, ChevronUp, Plus, Minus, Layers
+  GraduationCap, Wrench, Award, Check, ChevronDown, ChevronUp, Plus, Minus, Layers, Sparkles, Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -10,6 +10,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
 import { ResumeContent, Experience, Education, SkillCategory, CustomSection } from '@/types/resume';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 function SectionCard({ title, icon: Icon, children, defaultOpen = true }: {
   title: string; icon: React.ElementType; children: React.ReactNode; defaultOpen?: boolean;
@@ -33,8 +35,9 @@ function SectionCard({ title, icon: Icon, children, defaultOpen = true }: {
 
 export default function ResumeReview() {
   const { pendingResumeData, pendingResumeFilename, confirmResumeUpload, setView } = useApp();
-  const [content, setContent] = useState<ResumeContent | null>(pendingResumeData);
+  const [content, setContent] = useState<ResumeContent | null>(pendingResumeData ? { ...pendingResumeData } : null);
   const [resumeName, setResumeName] = useState(pendingResumeFilename || '');
+  const [rewritingBullet, setRewritingBullet] = useState<string | null>(null); // "expIdx-bulletIdx"
 
   if (!content) return null;
 
@@ -251,22 +254,55 @@ export default function ResumeReview() {
                   <AddRemoveBtn onAdd={() => addBullet(expIdx)} />
                 </div>
                 <div className="space-y-2">
-                  {exp.bullets.map((bullet, bulletIdx) => (
-                    <div key={bulletIdx} className="flex items-start gap-2">
-                      <span className="mt-2.5 text-xs text-muted-foreground">•</span>
-                      <Textarea
-                        value={bullet}
-                        onChange={(e) => updateBullet(expIdx, bulletIdx, e.target.value)}
-                        rows={2}
-                        className="flex-1 resize-none text-sm"
-                      />
-                      {exp.bullets.length > 1 && (
-                        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
-                          <Minus className="h-3 w-3" />
-                        </Button>
-                      )}
-                    </div>
-                  ))}
+                  {exp.bullets.map((bullet, bulletIdx) => {
+                    const bulletKey = `${expIdx}-${bulletIdx}`;
+                    const isRewriting = rewritingBullet === bulletKey;
+                    return (
+                      <div key={bulletIdx} className="flex items-start gap-2">
+                        <span className="mt-2.5 text-xs text-muted-foreground">•</span>
+                        <Textarea
+                          value={bullet}
+                          onChange={(e) => updateBullet(expIdx, bulletIdx, e.target.value)}
+                          rows={2}
+                          className="flex-1 resize-none text-sm"
+                        />
+                        <div className="flex flex-col gap-1 mt-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                            title="Rewrite with AI"
+                            disabled={isRewriting || !bullet.trim()}
+                            onClick={async () => {
+                              setRewritingBullet(bulletKey);
+                              try {
+                                const { data, error } = await supabase.functions.invoke('rewrite-bullet', {
+                                  body: { bulletText: bullet }
+                                });
+                                if (error) throw error;
+                                if (data?.rewritten) {
+                                  updateBullet(expIdx, bulletIdx, data.rewritten);
+                                  toast.success('Bullet rewritten with AI');
+                                }
+                              } catch (err: any) {
+                                toast.error(err?.message || 'Failed to rewrite bullet');
+                              } finally {
+                                setRewritingBullet(null);
+                              }
+                            }}
+                          >
+                            {isRewriting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                          </Button>
+                          {exp.bullets.length > 1 && (
+                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
