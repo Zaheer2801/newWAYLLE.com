@@ -205,7 +205,7 @@ export default function LandingPage() {
             <PricingCard
               delay={0}
               name="Beginner"
-              price="₹0"
+              price="$0"
               priceSub="forever"
               features={[
                 { text: '3 AI-tailored resumes', included: true },
@@ -344,7 +344,7 @@ function PricingCard({
       )}
       <h3 className="text-lg font-bold text-foreground">{name}</h3>
       <div className="mt-3">
-        <span className="text-3xl font-extrabold text-foreground">{price}</span>
+        <span className="text-3xl font-black text-foreground">{price}</span>
         <span className="text-sm text-muted-foreground ml-2">/ {priceSub}</span>
       </div>
       <ul className="mt-5 space-y-3 flex-1">
@@ -355,7 +355,7 @@ function PricingCard({
             ) : (
               <X className="h-4 w-4 text-muted-foreground/40 shrink-0" />
             )}
-            <span className={f.included ? 'text-foreground/70' : 'text-muted-foreground/50'}>{f.text}</span>
+            <span className={f.included ? 'text-foreground/70' : 'text-muted-foreground/50'} dangerouslySetInnerHTML={{ __html: f.text.replace(/(\d+)/g, '<strong class="font-bold">$1</strong>') }} />
           </li>
         ))}
       </ul>
