@@ -221,7 +221,16 @@ export default function LandingPage() {
             Start free, upgrade when you need more
           </motion.p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+          {/* Connecting line across pricing cards (desktop only) */}
+          <div className="hidden lg:flex absolute left-1/2 -translate-x-1/2 top-[58%] w-[75%] items-center justify-between z-0">
+            <div className="absolute inset-x-0 top-1/2 h-[2px] bg-gradient-to-r from-emerald-500/5 via-emerald-500/25 to-emerald-500/5" />
+            <div className="absolute inset-x-0 top-1/2 h-[1px] bg-gradient-to-r from-transparent via-emerald-400/40 to-transparent blur-sm" />
+            {[0, 1, 2, 3, 4].map((dot) => (
+              <div key={dot} className={`relative z-10 rounded-full shadow-lg ${dot === 3 ? 'h-4 w-4 bg-emerald-500/70 ring-4 ring-emerald-500/20 shadow-emerald-500/40' : 'h-2.5 w-2.5 bg-emerald-500/30 ring-3 ring-emerald-500/10 shadow-emerald-500/15'}`} />
+            ))}
+          </div>
+
+          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 lg:items-center">
            {/* Beginner */}
             <PricingCard
               delay={0}
@@ -352,17 +361,27 @@ function PricingCard({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ duration: 0.5, delay, type: 'spring', stiffness: 120 }}
-      whileHover={{ y: -8, scale: 1.03 }}
+      whileHover={{ y: popular ? -14 : -8, scale: popular ? 1.05 : 1.03 }}
       className={`group relative rounded-2xl border p-7 flex flex-col backdrop-blur-2xl transition-all duration-500 ${
         popular
-          ? 'border-emerald-500/50 bg-emerald-500/[0.08] shadow-xl shadow-emerald-500/15 hover:shadow-2xl hover:shadow-emerald-500/20 ring-1 ring-emerald-500/20'
+          ? 'border-emerald-500/50 bg-emerald-500/[0.08] shadow-2xl shadow-emerald-500/20 hover:shadow-[0_0_60px_-10px] hover:shadow-emerald-500/30 ring-1 ring-emerald-500/30 lg:scale-105 lg:-my-3 lg:py-10 lg:z-10'
           : 'border-border/40 bg-card/40 shadow-md shadow-black/5 hover:shadow-xl hover:shadow-emerald-500/10'
       }`}
     >
       {/* Glass inner highlight */}
-      <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.07] to-transparent pointer-events-none" />
+      <div className={`absolute inset-0 rounded-2xl pointer-events-none ${
+        popular
+          ? 'bg-gradient-to-br from-emerald-400/[0.12] via-white/[0.05] to-teal-500/[0.08]'
+          : 'bg-gradient-to-br from-white/[0.07] to-transparent'
+      }`} />
       {/* Hover glow */}
-      <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/8 group-hover:to-teal-500/5 transition-all duration-500 pointer-events-none" />
+      <div className={`absolute inset-0 rounded-2xl transition-all duration-500 pointer-events-none ${
+        popular
+          ? 'bg-gradient-to-br from-emerald-500/[0.06] to-teal-500/[0.04] group-hover:from-emerald-500/15 group-hover:to-teal-500/10'
+          : 'bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/8 group-hover:to-teal-500/5'
+      }`} />
+      {/* Popular outer glow */}
+      {popular && <div className="absolute -inset-[1px] rounded-2xl bg-gradient-to-b from-emerald-400/20 via-transparent to-teal-500/20 pointer-events-none blur-[1px]" />}
 
       {popular && (
         <motion.span
@@ -370,7 +389,7 @@ function PricingCard({
           whileInView={{ scale: 1, opacity: 1 }}
           viewport={{ once: true }}
           transition={{ delay: delay + 0.3, type: 'spring', stiffness: 200 }}
-          className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-bold px-5 py-2 rounded-full flex items-center gap-2 shadow-xl shadow-emerald-500/30 ring-2 ring-emerald-400/20"
+          className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 text-white text-xs font-bold px-6 py-2 rounded-full flex items-center gap-2 shadow-xl shadow-emerald-500/40 ring-2 ring-emerald-300/30 animate-pulse"
         >
           <Crown className="h-3.5 w-3.5" /> Best Value
         </motion.span>
