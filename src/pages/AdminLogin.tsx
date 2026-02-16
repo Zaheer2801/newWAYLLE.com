@@ -14,6 +14,7 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,10 +49,35 @@ export default function AdminLogin() {
     }
   };
 
+  const handleSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.origin }
+      });
+      if (error) {
+        toast({ title: 'Signup failed', description: error.message, variant: 'destructive' });
+        return;
+      }
+      toast({ title: 'Account created', description: 'Check your email to confirm, then log in.' });
+      setMode('login');
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message || 'Signup failed', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md p-8 text-center">
-        <form onSubmit={handleLogin} className="space-y-4 text-left">
+        <h2 className="text-xl font-bold text-foreground mb-4">
+          {mode === 'login' ? 'Admin Login' : 'Create Admin Account'}
+        </h2>
+        <form onSubmit={mode === 'login' ? handleLogin : handleSignup} className="space-y-4 text-left">
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@proudcv.com" />
@@ -61,9 +87,16 @@ export default function AdminLogin() {
             <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
           </div>
           <Button type="submit" disabled={loading} size="lg" className="w-full">
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
           </Button>
         </form>
+        <button
+          type="button"
+          onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+          className="mt-4 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
+          {mode === 'login' ? 'Need to create an admin account?' : 'Already have an account? Sign in'}
+        </button>
       </Card>
     </div>
   );
