@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X, Crown, Lock } from 'lucide-react';
+import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X, Crown, Lock, Filter, Search } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,13 +24,48 @@ export default function HistoryDashboard() {
   const [editFields, setEditFields] = useState({ job_url: '', position_type: '', hr_contact: '' });
   const [showPricing, setShowPricing] = useState(false);
 
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [companyFilter, setCompanyFilter] = useState('all');
+  const [positionTypeFilter, setPositionTypeFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [scoreFilter, setScoreFilter] = useState('all');
+
   useEffect(() => {
     fetchHistory();
   }, [fetchHistory]);
 
-  const totalResumes = historyRecords.length;
-  const avgScore = totalResumes > 0 ? Math.round(historyRecords.reduce((sum, r) => sum + (r.score || 0), 0) / totalResumes) : 0;
-  const uniqueCompanies = new Set(historyRecords.map((r) => r.company)).size;
+  // Derived filter options
+  const uniqueCompanies = useMemo(() => [...new Set(historyRecords.map(r => r.company))].sort(), [historyRecords]);
+  const uniquePositionTypes = useMemo(() => [...new Set(historyRecords.map(r => (r as any).position_type).filter(Boolean))].sort(), [historyRecords]);
+
+  // Filtered records
+  const filteredRecords = useMemo(() => {
+    return historyRecords.filter(r => {
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (!(r.job_title.toLowerCase().includes(q) || r.company.toLowerCase().includes(q) || r.resume_name.toLowerCase().includes(q) || (r.job_location || '').toLowerCase().includes(q))) return false;
+      }
+      if (companyFilter !== 'all' && r.company !== companyFilter) return false;
+      if (positionTypeFilter !== 'all' && (r as any).position_type !== positionTypeFilter) return false;
+      if (dateFrom && new Date(r.tailored_date) < new Date(dateFrom)) return false;
+      if (dateTo && new Date(r.tailored_date) > new Date(dateTo + 'T23:59:59')) return false;
+      if (scoreFilter !== 'all') {
+        const score = r.score || 0;
+        if (scoreFilter === 'high' && score < 70) return false;
+        if (scoreFilter === 'medium' && (score < 40 || score >= 70)) return false;
+        if (scoreFilter === 'low' && score >= 40) return false;
+      }
+      return true;
+    });
+  }, [historyRecords, searchQuery, companyFilter, positionTypeFilter, dateFrom, dateTo, scoreFilter]);
+
+  const hasActiveFilters = companyFilter !== 'all' || positionTypeFilter !== 'all' || dateFrom || dateTo || scoreFilter !== 'all' || searchQuery;
+
+  const totalResumes = filteredRecords.length;
+  const avgScore = totalResumes > 0 ? Math.round(filteredRecords.reduce((sum, r) => sum + (r.score || 0), 0) / totalResumes) : 0;
+  const companiesCount = new Set(filteredRecords.map((r) => r.company)).size;
 
   const resumeContent = previewRecord?.resume_content as any;
 
@@ -54,13 +89,22 @@ export default function HistoryDashboard() {
     }
   };
 
+  const clearFilters = () => {
+    setSearchQuery('');
+    setCompanyFilter('all');
+    setPositionTypeFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setScoreFilter('all');
+  };
+
   const exportToExcel = () => {
     if (!isPremium) {
       setShowPricing(true);
       toast({ title: 'Excel export is available for active subscribers only', description: 'Upgrade to unlock this feature.', variant: 'destructive' });
       return;
     }
-    const rows = historyRecords.map((r, i) => ({
+    const rows = filteredRecords.map((r, i) => ({
       'S.No': i + 1,
       'Date': new Date(r.tailored_date).toLocaleDateString(),
       'Company': r.company,
@@ -82,7 +126,7 @@ export default function HistoryDashboard() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Applications');
     XLSX.writeFile(wb, `ProudCV_Applications_${new Date().toISOString().split('T')[0]}.xlsx`);
-    toast({ title: 'Excel exported!' });
+    toast({ title: `Exported ${filteredRecords.length} records to Excel!` });
   };
 
   return (
@@ -102,9 +146,9 @@ export default function HistoryDashboard() {
           <Button variant="outline" size="sm" onClick={() => setShowPricing(true)} className="gap-1">
             <Crown className="h-4 w-4 text-amber-500" /> Upgrade
           </Button>
-          {historyRecords.length > 0 && (
+          {filteredRecords.length > 0 && (
             <Button variant="outline" onClick={exportToExcel} className="gap-2">
-              <Download className="h-4 w-4" /> Export Excel
+              <Download className="h-4 w-4" /> Export ({filteredRecords.length})
               {!isPremium && <Lock className="h-3 w-3 text-muted-foreground" />}
             </Button>
           )}
@@ -114,12 +158,55 @@ export default function HistoryDashboard() {
         </div>
       </div>
 
+      {/* Filters */}
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Filter className="h-4 w-4 text-muted-foreground" />
+          <div className="relative max-w-xs flex-1 min-w-[180px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input placeholder="Search job, company, resume…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-10 h-9" />
+          </div>
+          <Select value={companyFilter} onValueChange={setCompanyFilter}>
+            <SelectTrigger className="w-[150px] h-9"><SelectValue placeholder="Company" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Companies</SelectItem>
+              {uniqueCompanies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {uniquePositionTypes.length > 0 && (
+            <Select value={positionTypeFilter} onValueChange={setPositionTypeFilter}>
+              <SelectTrigger className="w-[150px] h-9"><SelectValue placeholder="Position Type" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                {uniquePositionTypes.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <Select value={scoreFilter} onValueChange={setScoreFilter}>
+            <SelectTrigger className="w-[140px] h-9"><SelectValue placeholder="Score" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Scores</SelectItem>
+              <SelectItem value="high">High (70%+)</SelectItem>
+              <SelectItem value="medium">Medium (40-69%)</SelectItem>
+              <SelectItem value="low">Low (&lt;40%)</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-[140px] h-9" />
+          <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-[140px] h-9" />
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1 text-xs h-9">
+              <X className="h-3 w-3" /> Clear
+            </Button>
+          )}
+        </div>
+      </Card>
+
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
           { label: 'Resumes Tailored', value: totalResumes, icon: FileText, color: 'text-primary' },
           { label: 'Avg Match Score', value: `${avgScore}%`, icon: Award, color: 'text-primary' },
-          { label: 'Companies Applied', value: uniqueCompanies, icon: Briefcase, color: 'text-primary' },
+          { label: 'Companies Applied', value: companiesCount, icon: Briefcase, color: 'text-primary' },
         ].map((stat) => (
           <Card key={stat.label} className="flex items-center gap-4 p-6">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent">
@@ -138,20 +225,26 @@ export default function HistoryDashboard() {
         <div className="flex items-center justify-center py-20">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
-      ) : historyRecords.length === 0 ? (
+      ) : filteredRecords.length === 0 ? (
         <Card className="flex flex-col items-center justify-center py-20 text-center">
           <History className="h-12 w-12 text-muted-foreground/40" />
-          <h3 className="mt-4 text-lg font-semibold text-foreground">No history yet</h3>
+          <h3 className="mt-4 text-lg font-semibold text-foreground">
+            {hasActiveFilters ? 'No results match your filters' : 'No history yet'}
+          </h3>
           <p className="mt-2 max-w-md text-muted-foreground">
-            Start by uploading a resume and tailoring it for a job. Your history will appear here.
+            {hasActiveFilters ? 'Try adjusting your filters to see more results.' : 'Start by uploading a resume and tailoring it for a job. Your history will appear here.'}
           </p>
-          <Button onClick={() => setView('dashboard')} className="mt-6 gap-2">
-            Get Started <ArrowRight className="h-4 w-4" />
-          </Button>
+          {hasActiveFilters ? (
+            <Button onClick={clearFilters} variant="outline" className="mt-6 gap-2">Clear Filters</Button>
+          ) : (
+            <Button onClick={() => setView('dashboard')} className="mt-6 gap-2">
+              Get Started <ArrowRight className="h-4 w-4" />
+            </Button>
+          )}
         </Card>
       ) : (
         <div className="space-y-3">
-          {historyRecords.map((record, i) => (
+          {filteredRecords.map((record, i) => (
             <motion.div
               key={record.id}
               initial={{ opacity: 0, y: 10 }}
