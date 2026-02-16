@@ -55,14 +55,16 @@ export default function LandingPage() {
         backgroundSize: '60px 60px',
       }} />
 
+      {/* Page-wide orbs */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="landing-orb landing-orb-1" />
+        <div className="landing-orb landing-orb-2" />
+        <div className="landing-orb landing-orb-3" />
+        <div className="landing-orb landing-orb-4" />
+      </div>
+
       {/* Hero Section */}
-      <section className="relative min-h-[60vh] sm:min-h-[70vh] flex items-center justify-center overflow-hidden bg-background">
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="landing-orb landing-orb-1" />
-          <div className="landing-orb landing-orb-2" />
-          <div className="landing-orb landing-orb-3" />
-          <div className="landing-orb landing-orb-4" />
-        </div>
+      <section className="relative min-h-[60vh] sm:min-h-[70vh] flex items-center justify-center overflow-hidden">
         <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 text-center">
           <motion.div
             initial={{ opacity: 0, y: 40 }}
@@ -122,7 +124,7 @@ export default function LandingPage() {
       </section>
 
       {/* How It Works — Dynamic Tiles */}
-      <section className="relative py-12 sm:py-16 bg-background">
+      <section className="relative py-12 sm:py-16">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
@@ -179,7 +181,7 @@ export default function LandingPage() {
       </section>
 
       {/* Pricing Section */}
-      <section className="relative py-12 sm:py-20 bg-background">
+      <section className="relative py-12 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <motion.h2
             initial={{ opacity: 0, y: 30 }}
