@@ -10,9 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import {
-  Users, FileText, Shield, Search, AlertTriangle, Ban, CheckCircle, ArrowLeft, Activity, Clock, Tag, Download, ArrowUpDown, ChevronUp, ChevronDown, Filter, X, Eye,
+  Users, FileText, Shield, Search, AlertTriangle, Ban, CheckCircle, ArrowLeft, Activity, Clock, Tag, Download, ArrowUpDown, ChevronUp, ChevronDown, Filter, X, Eye, MessageSquare,
 } from 'lucide-react';
 import PromoCodesTab from './PromoCodesTab';
+import ServiceRequestsTab from './ServiceRequestsTab';
 import * as XLSX from 'xlsx';
 
 interface UserRow {
@@ -450,6 +451,7 @@ export default function AdminPanel() {
         <TabsList>
           <TabsTrigger value="users" className="gap-2"><Users className="h-4 w-4" /> Users</TabsTrigger>
           <TabsTrigger value="activity" className="gap-2"><Activity className="h-4 w-4" /> Activity Logs</TabsTrigger>
+          <TabsTrigger value="requests" className="gap-2"><MessageSquare className="h-4 w-4" /> Service Requests</TabsTrigger>
           <TabsTrigger value="promos" className="gap-2"><Tag className="h-4 w-4" /> Promo Codes</TabsTrigger>
         </TabsList>
 
@@ -668,6 +670,10 @@ export default function AdminPanel() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="requests">
+          <ServiceRequestsTab />
         </TabsContent>
 
         <TabsContent value="promos">
