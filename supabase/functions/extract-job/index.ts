@@ -30,12 +30,52 @@ Deno.serve(async (req) => {
 
     let jobText = text || "";
 
+    // If URL provided, scrape the actual page content using Firecrawl
     if (url && !text) {
-      // Validate URL format
       try { new URL(url); } catch { 
         return new Response(JSON.stringify({ error: "Invalid URL format." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
-      jobText = `Extract job details from this job posting URL: ${url}. If you cannot access the URL, generate a realistic job description based on what the URL suggests.`;
+
+      const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
+      if (FIRECRAWL_API_KEY) {
+        console.log("Scraping URL with Firecrawl:", url);
+        try {
+          const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              url: url.trim(),
+              formats: ['markdown'],
+              onlyMainContent: true,
+              waitFor: 5000,
+            }),
+          });
+
+          if (scrapeRes.ok) {
+            const scrapeData = await scrapeRes.json();
+            const markdown = scrapeData.data?.markdown || scrapeData.markdown || '';
+            if (markdown.length > 100) {
+              jobText = markdown;
+              console.log("Successfully scraped job page, content length:", markdown.length);
+            } else {
+              console.warn("Scraped content too short, falling back to URL hint");
+              jobText = `Extract job details from this job posting URL: ${url}`;
+            }
+          } else {
+            console.warn("Firecrawl scrape failed:", scrapeRes.status);
+            jobText = `Extract job details from this job posting URL: ${url}`;
+          }
+        } catch (scrapeErr) {
+          console.error("Firecrawl error:", scrapeErr);
+          jobText = `Extract job details from this job posting URL: ${url}`;
+        }
+      } else {
+        console.warn("FIRECRAWL_API_KEY not set, falling back to URL hint");
+        jobText = `Extract job details from this job posting URL: ${url}`;
+      }
     }
 
     if (!jobText || jobText.trim().length < 10) {
@@ -44,7 +84,7 @@ Deno.serve(async (req) => {
 
     // Limit input size
     if (jobText.length > 50000) {
-      return new Response(JSON.stringify({ error: "Job description is too long." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      jobText = jobText.substring(0, 50000);
     }
 
     const systemPrompt = `You are a job description parser. Extract structured information from the provided job description text. Return a JSON object with these fields:
@@ -54,7 +94,7 @@ Deno.serve(async (req) => {
 - requirements: array of requirement strings
 - responsibilities: array of responsibility strings
 - skills: array of individual skill/technology keywords (e.g., "React", "Python", "AWS")
-- rawText: the original text
+- rawText: the original text (truncated to 2000 chars max)
 
 Be thorough in extracting skills - include programming languages, frameworks, tools, soft skills, and methodologies mentioned.
 Return ONLY valid JSON, no markdown or other formatting.`;
@@ -66,7 +106,7 @@ Return ONLY valid JSON, no markdown or other formatting.`;
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: "google/gemini-2.5-flash-lite",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: jobText },
@@ -103,7 +143,7 @@ Return ONLY valid JSON, no markdown or other formatting.`;
         requirements: [],
         responsibilities: [],
         skills: [],
-        rawText: jobText,
+        rawText: jobText.substring(0, 2000),
       };
     }
 
