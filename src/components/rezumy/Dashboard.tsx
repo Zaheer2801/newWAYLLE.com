@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2 } from 'lucide-react';
+import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2, LayoutGrid, List } from 'lucide-react';
 import OnboardingGuide from './OnboardingGuide';
 import StickFigureAnimation from './StickFigureAnimation';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ export default function Dashboard() {
   const { resumes, addResume, deleteResume, renameResume, setView, setPendingResume, setIsAiLoading, isAiLoading } = useApp();
   const [search, setSearch] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameName, setRenameName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -115,9 +116,19 @@ export default function Dashboard() {
           </Button>
         </div>
 
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Search resumes..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10" />
+        <div className="flex items-center gap-3">
+          <div className="relative max-w-md flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input placeholder="Search resumes..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10" />
+          </div>
+          <div className="flex items-center rounded-lg border border-border bg-muted p-1">
+            <Button variant={viewMode === 'grid' ? 'default' : 'ghost'} size="sm" className="h-8 w-8 p-0" onClick={() => setViewMode('grid')}>
+              <LayoutGrid className="h-4 w-4" />
+            </Button>
+            <Button variant={viewMode === 'list' ? 'default' : 'ghost'} size="sm" className="h-8 w-8 p-0" onClick={() => setViewMode('list')}>
+              <List className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
         {/* Upload Zone */}
@@ -151,48 +162,70 @@ export default function Dashboard() {
           <input ref={fileRef} type="file" accept=".pdf,.docx,.doc,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files)} />
         </div>
 
-        {/* Resume Grid */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Resume Grid/List */}
+        <div className={viewMode === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-3'}>
           <AnimatePresence>
             {filtered.map((resume) => (
               <motion.div key={resume.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} layout>
-                <Card className="group relative overflow-hidden p-5 transition-shadow hover:shadow-lg">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent">
+                {viewMode === 'grid' ? (
+                  <Card className="group relative overflow-hidden p-5 transition-shadow hover:shadow-lg">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent">
+                        <FileText className="h-5 w-5 text-primary" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate font-semibold text-foreground">{resume.filename}</h3>
+                        <p className="text-sm text-muted-foreground">{resume.content.name}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <Badge variant="secondary">{resume.fileSize}</Badge>
+                      <span>Uploaded {resume.uploadDate}</span>
+                    </div>
+                    <div className="mt-4 flex gap-2">
+                      <Button variant="ghost" size="sm" className="gap-1" onClick={() => toast({ title: 'Preview', description: `Viewing ${resume.filename}` })}>
+                        <Eye className="h-3.5 w-3.5" /> View
+                      </Button>
+                      <Button variant="ghost" size="sm" className="gap-1" onClick={() => { setRenameId(resume.id); setRenameName(resume.filename); }}>
+                        <Pencil className="h-3.5 w-3.5" /> Rename
+                      </Button>
+                      <Button variant="ghost" size="sm" className="gap-1" onClick={() => { const copy: Resume = { ...resume, id: `resume-${Date.now()}`, filename: `Copy of ${resume.filename}` }; addResume(copy); }}>
+                        <Copy className="h-3.5 w-3.5" /> Duplicate
+                      </Button>
+                      <Button variant="ghost" size="sm" className="gap-1 text-destructive hover:text-destructive" onClick={() => deleteResume(resume.id)}>
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </Button>
+                    </div>
+                  </Card>
+                ) : (
+                  <Card className="group flex items-center gap-4 p-4 transition-shadow hover:shadow-lg">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent">
                       <FileText className="h-5 w-5 text-primary" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate font-semibold text-foreground">{resume.filename}</h3>
                       <p className="text-sm text-muted-foreground">{resume.content.name}</p>
                     </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant="secondary">{resume.fileSize}</Badge>
-                    <span>Uploaded {resume.uploadDate}</span>
-                  </div>
-                  <div className="mt-4 flex gap-2">
-                    <Button variant="ghost" size="sm" className="gap-1" onClick={() => {
-                      toast({ title: 'Preview', description: `Viewing ${resume.filename}` });
-                    }}>
-                      <Eye className="h-3.5 w-3.5" /> View
-                    </Button>
-                    <Button variant="ghost" size="sm" className="gap-1" onClick={() => {
-                      setRenameId(resume.id);
-                      setRenameName(resume.filename);
-                    }}>
-                      <Pencil className="h-3.5 w-3.5" /> Rename
-                    </Button>
-                    <Button variant="ghost" size="sm" className="gap-1" onClick={() => {
-                      const copy: Resume = { ...resume, id: `resume-${Date.now()}`, filename: `Copy of ${resume.filename}` };
-                      addResume(copy);
-                    }}>
-                      <Copy className="h-3.5 w-3.5" /> Duplicate
-                    </Button>
-                    <Button variant="ghost" size="sm" className="gap-1 text-destructive hover:text-destructive" onClick={() => deleteResume(resume.id)}>
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                    </Button>
-                  </div>
-                </Card>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Badge variant="secondary">{resume.fileSize}</Badge>
+                      <span className="hidden sm:inline">Uploaded {resume.uploadDate}</span>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => toast({ title: 'Preview', description: `Viewing ${resume.filename}` })}>
+                        <Eye className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => { setRenameId(resume.id); setRenameName(resume.filename); }}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => { const copy: Resume = { ...resume, id: `resume-${Date.now()}`, filename: `Copy of ${resume.filename}` }; addResume(copy); }}>
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive hover:text-destructive" onClick={() => deleteResume(resume.id)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </Card>
+                )}
               </motion.div>
             ))}
           </AnimatePresence>
