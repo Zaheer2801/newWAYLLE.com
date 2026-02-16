@@ -123,7 +123,7 @@ export default function Dashboard() {
                 <h1 className="text-3xl font-bold text-foreground">Your Resume Library</h1>
                 <p className="mt-1 text-muted-foreground">{resumes.length} resume{resumes.length !== 1 ? 's' : ''} stored</p>
               </div>
-              <Button onClick={() => setView('job-intake')} className="gap-2" disabled={resumes.length === 0}>
+              <Button onClick={() => setView('job-intake')} className="gap-2">
                 <Sparkles className="h-4 w-4" /> Optimize for Job
               </Button>
             </div>
