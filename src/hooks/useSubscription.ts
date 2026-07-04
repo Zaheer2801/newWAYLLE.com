@@ -22,14 +22,11 @@ export function useSubscription(userId: string | undefined) {
     const { data } = await (supabase as any).from('subscriptions').select('*').eq('user_id', userId).single();
     setSubscription(data || null);
 
-    // Count actual tailored resumes for accurate remaining
+    // Count actual tailored resumes for accurate remaining. This live count,
+    // not the cached resumes_used column, is what actually gates usage —
+    // resumes_used is server-maintained only and no longer client-writable.
     const { count } = await supabase.from('tailored_resumes').select('id', { count: 'exact', head: true }).eq('user_id', userId);
     setActualUsed(count ?? 0);
-
-    // Sync resumes_used if mismatched
-    if (data && count !== null && data.resumes_used !== count) {
-      await (supabase as any).from('subscriptions').update({ resumes_used: count }).eq('user_id', userId);
-    }
 
     setLoading(false);
   }, [userId]);
@@ -42,12 +39,8 @@ export function useSubscription(userId: string | undefined) {
 
   const incrementUsage = useCallback(async () => {
     if (!userId || !subscription) return;
-    const newUsed = actualUsed + 1;
-    await (supabase as any).from('subscriptions')
-      .update({ resumes_used: newUsed })
-      .eq('user_id', userId);
     await fetch();
-  }, [userId, subscription, actualUsed, fetch]);
+  }, [userId, subscription, fetch]);
 
   return { subscription, loading, isPremium, canCreateResume, remaining, incrementUsage, refetch: fetch };
 }
