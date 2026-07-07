@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, Upload, Search, Sparkles, FileCheck, Check, X, Crown, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
-import { lovable } from '@/integrations/lovable/index';
+import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 import SplashCursor from '@/components/reactbits/SplashCursor';
@@ -25,8 +25,9 @@ export default function LandingPage() {
     }
     setSigningIn(true);
     try {
-      const { error } = await lovable.auth.signInWithOAuth('google', {
-        redirect_uri: window.location.origin,
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
       });
       if (error) {
         toast({ title: 'Sign in failed', description: error.message, variant: 'destructive' });

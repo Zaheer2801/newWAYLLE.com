@@ -1,14 +1,25 @@
--- Attach trigger for auto-creating profiles on user signup
-CREATE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW
-  EXECUTE FUNCTION public.handle_new_user();
+-- Attach trigger for auto-creating profiles on user signup (only if a
+-- fresh replay of the migration history hasn't already created it).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'on_auth_user_created') THEN
+    CREATE TRIGGER on_auth_user_created
+      AFTER INSERT ON auth.users
+      FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+  END IF;
+END;
+$$;
 
--- Attach trigger for auto-creating subscriptions on user signup
-CREATE TRIGGER on_auth_user_created_subscription
-  AFTER INSERT ON auth.users
-  FOR EACH ROW
-  EXECUTE FUNCTION public.handle_new_user_subscription();
+-- Attach trigger for auto-creating subscriptions on user signup (same guard)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'on_auth_user_created_subscription') THEN
+    CREATE TRIGGER on_auth_user_created_subscription
+      AFTER INSERT ON auth.users
+      FOR EACH ROW EXECUTE FUNCTION public.handle_new_user_subscription();
+  END IF;
+END;
+$$;
 
 -- Backfill: create profiles for existing users who don't have one
 INSERT INTO public.profiles (user_id, full_name, email)

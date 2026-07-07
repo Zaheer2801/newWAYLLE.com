@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { geminiComplete, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,32 +66,21 @@ CRITICAL FORMATTING RULES:
 
 Write a professional cover letter (3-4 paragraphs). Be specific about how the candidate's experience matches the job requirements. Return ONLY the cover letter text, no extra commentary.`;
 
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) throw new Error("LOVABLE_API_KEY is not configured");
-    
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
 
-    if (!res.ok) {
-      const errorText = await res.text();
-      console.error("AI gateway error:", res.status, errorText);
-      if (res.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limited. Please try again." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    let coverLetter: string;
+    try {
+      coverLetter = await geminiComplete(apiKey, "gemini-2.5-flash", [{ role: "user", content: prompt }]);
+    } catch (err) {
+      if (err instanceof GeminiError) {
+        console.error("Gemini API error:", err.status, err.message);
+        if (err.status === 429) {
+          return new Response(JSON.stringify({ error: "Rate limited. Please try again." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
       }
-      throw new Error(`AI gateway error: ${res.status}`);
+      throw err;
     }
-
-    const data = await res.json();
-    const coverLetter = data.choices?.[0]?.message?.content || "";
 
     if (!coverLetter) {
       return new Response(JSON.stringify({ error: "Failed to generate cover letter" }), {
