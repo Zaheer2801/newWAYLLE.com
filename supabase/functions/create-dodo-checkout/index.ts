@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
           currency: plan.currency,
           price: plan.amount,
           type: 'one_time_price',
+          discount: 0,
           purchasing_power_parity: false,
         },
         tax_category: 'saas',

@@ -1,1 +1,4 @@
-project_id = "fantsemimfapwzucibsg"
+project_id = "nlugyrvgrcjrouhsepfe"
+
+[functions.dodo-webhook]
+verify_jwt = false

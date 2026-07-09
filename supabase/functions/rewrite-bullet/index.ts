@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { geminiComplete, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,45 +32,32 @@ Deno.serve(async (req) => {
       });
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
+    if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
 
     const contextLine = jobTitle ? `The candidate is applying for ${jobTitle}${company ? ` at ${company}` : ''}.` : '';
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          {
-            role: "system",
-            content: `You are an expert resume writer. Rewrite the given resume bullet point to be more impactful, using strong action verbs, quantifiable metrics where possible, and professional language. ${contextLine} Return ONLY the rewritten bullet text, nothing else. No quotes, no bullet symbol, no prefix.`
-          },
-          { role: "user", content: bulletText },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limited. Please try again." }), {
-          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+    let rewritten: string;
+    try {
+      const raw = await geminiComplete(GEMINI_API_KEY, "gemini-3-flash-preview", [
+        {
+          role: "system",
+          content: `You are an expert resume writer. Rewrite the given resume bullet point to be more impactful, using strong action verbs, quantifiable metrics where possible, and professional language. ${contextLine} Return ONLY the rewritten bullet text, nothing else. No quotes, no bullet symbol, no prefix.`
+        },
+        { role: "user", content: bulletText },
+      ]);
+      rewritten = raw.trim();
+    } catch (err) {
+      if (err instanceof GeminiError) {
+        console.error("Gemini API error:", err.status, err.message);
+        if (err.status === 429) {
+          return new Response(JSON.stringify({ error: "Rate limited. Please try again." }), {
+            status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
       }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "AI credits exhausted." }), {
-          status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      throw new Error(`AI gateway error: ${response.status}`);
+      throw err;
     }
-
-    const aiData = await response.json();
-    const rewritten = aiData.choices?.[0]?.message?.content?.trim() || "";
 
     return new Response(JSON.stringify({ rewritten }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
