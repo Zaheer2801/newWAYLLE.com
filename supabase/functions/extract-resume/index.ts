@@ -73,7 +73,7 @@ Return ONLY valid JSON, no markdown or other formatting.`;
 
     let content: string;
     try {
-      content = await geminiComplete(GEMINI_API_KEY, "gemini-3-flash-preview", [
+      content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
         { role: "system", content: systemPrompt },
         { role: "user", content: text },
       ]);

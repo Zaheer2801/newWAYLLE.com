@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
 
     let rewritten: string;
     try {
-      const raw = await geminiComplete(GEMINI_API_KEY, "gemini-3-flash-preview", [
+      const raw = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash", [
         {
           role: "system",
           content: `You are an expert resume writer. Rewrite the given resume bullet point to be more impactful, using strong action verbs, quantifiable metrics where possible, and professional language. ${contextLine} Return ONLY the rewritten bullet text, nothing else. No quotes, no bullet symbol, no prefix.`
