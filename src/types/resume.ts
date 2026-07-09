@@ -101,6 +101,7 @@ export interface TrackedCompany {
   user_id: string;
   company_name: string;
   career_page_url: string;
+  role_keywords: string | null;
   last_scraped_at: string | null;
   created_at: string;
 }

@@ -45,7 +45,7 @@ interface AppContextType {
   trackedCompanies: TrackedCompany[];
   trackedCompaniesLoading: boolean;
   fetchTrackedCompanies: () => Promise<void>;
-  addTrackedCompany: (companyName: string, careerPageUrl: string) => Promise<void>;
+  addTrackedCompany: (companyName: string, careerPageUrl: string, roleKeywords?: string) => Promise<void>;
   deleteTrackedCompany: (id: string) => Promise<void>;
   discoveredJobs: DiscoveredJob[];
   discoveredJobsLoading: boolean;
@@ -311,13 +311,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [session]);
 
-  const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string) => {
+  const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string, roleKeywords?: string) => {
     if (!session) return;
     try {
       const { error } = await (supabase as any).from('tracked_companies').insert({
         user_id: session.user.id,
         company_name: companyName,
         career_page_url: careerPageUrl,
+        role_keywords: roleKeywords?.trim() || null,
       });
       if (error) throw error;
       await fetchTrackedCompanies();

@@ -50,12 +50,19 @@ async function scrapeCareerPage(url: string, firecrawlKey: string): Promise<stri
   return '';
 }
 
-const LISTING_SYSTEM_PROMPT = `You are extracting a list of job postings from a company's career page. Return a JSON array where each item has:
+function buildListingPrompt(roleKeywords: string): string {
+  return `You are extracting job postings from a company's career page that match a specific role the user is looking for: "${roleKeywords}".
+
+Return a JSON array where each item has:
 - title: the job title (string)
 - url: the absolute URL to that specific job posting, if present in the page content (string, empty string if not determinable)
 
-Only include actual open job postings, not navigation links, category headers, or unrelated content.
+Rules:
+- Only include postings whose title or evident focus reasonably matches "${roleKeywords}" (same discipline/seniority family — be reasonably inclusive of close variants, e.g. "Software Engineer" also matches "Senior Software Engineer" or "Backend Software Engineer", but exclude clearly unrelated roles like Sales or Legal).
+- Do not include navigation links, category headers, or unrelated content.
+- If nothing on the page matches, return an empty array.
 Return ONLY a valid JSON array, no markdown or other formatting.`;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -89,8 +96,18 @@ Deno.serve(async (req) => {
           continue;
         }
 
+        const roleKeywords = (company.role_keywords || '').trim();
+        if (!roleKeywords) {
+          // No role specified (e.g. a row added before this field existed) —
+          // skip rather than dump the entire career page, but still mark it
+          // scraped so it doesn't retry every cron cycle.
+          await admin.from('tracked_companies').update({ last_scraped_at: new Date().toISOString() }).eq('id', company.id);
+          results.push({ company: company.company_name, newJobs: 0, error: 'no role_keywords set — edit this company to add one' });
+          continue;
+        }
+
         const content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
-          { role: "system", content: LISTING_SYSTEM_PROMPT },
+          { role: "system", content: buildListingPrompt(roleKeywords) },
           { role: "user", content: markdown.substring(0, 50000) },
         ]);
 

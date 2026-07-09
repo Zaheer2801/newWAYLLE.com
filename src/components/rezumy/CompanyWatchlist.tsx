@@ -29,6 +29,7 @@ export default function CompanyWatchlist() {
   const { toast } = useToast();
   const [companyName, setCompanyName] = useState('');
   const [careerUrl, setCareerUrl] = useState('');
+  const [roleKeywords, setRoleKeywords] = useState('');
   const [adding, setAdding] = useState(false);
   const [tailoringJobId, setTailoringJobId] = useState<string | null>(null);
 
@@ -56,12 +57,17 @@ export default function CompanyWatchlist() {
       toast({ title: 'Invalid URL', description: 'Enter a full career page URL, e.g. https://company.com/careers', variant: 'destructive' });
       return;
     }
+    if (!roleKeywords.trim()) {
+      toast({ title: 'Role required', description: 'Tell us what role you want (e.g. "Backend Engineer") so we only surface matching postings.', variant: 'destructive' });
+      return;
+    }
     setAdding(true);
     try {
-      await addTrackedCompany(companyName.trim(), normalizedUrl);
+      await addTrackedCompany(companyName.trim(), normalizedUrl, roleKeywords.trim());
       setCompanyName('');
       setCareerUrl('');
-      toast({ title: 'Company added', description: `We'll check ${companyName.trim()} for new postings on the next discovery run.` });
+      setRoleKeywords('');
+      toast({ title: 'Company added', description: `We'll check ${companyName.trim()} for "${roleKeywords.trim()}" postings on the next discovery run.` });
     } catch (err: any) {
       toast({ title: 'Failed to add company', description: err.message || 'Try again.', variant: 'destructive' });
     } finally {
@@ -123,7 +129,11 @@ export default function CompanyWatchlist() {
           <Input placeholder="Company name (e.g. Acme Inc.)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
           <Input placeholder="Career page URL (e.g. https://acme.com/careers)" value={careerUrl} onChange={(e) => setCareerUrl(e.target.value)} />
         </div>
-        <Button onClick={handleAddCompany} disabled={!companyName.trim() || !careerUrl.trim() || adding} className="gap-2">
+        <div>
+          <Input placeholder="Role you want (e.g. Backend Engineer, Senior Product Manager)" value={roleKeywords} onChange={(e) => setRoleKeywords(e.target.value)} />
+          <p className="mt-1.5 text-xs text-muted-foreground">We only surface postings that match this — not every open role at the company.</p>
+        </div>
+        <Button onClick={handleAddCompany} disabled={!companyName.trim() || !careerUrl.trim() || !roleKeywords.trim() || adding} className="gap-2">
           {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add Company
         </Button>
       </Card>
@@ -155,9 +165,10 @@ export default function CompanyWatchlist() {
                         <a href={company.career_page_url} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1 truncate">
                           {company.career_page_url} <ExternalLink className="h-3 w-3 shrink-0" />
                         </a>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <Clock className="h-3 w-3" /> {timeAgo(company.last_scraped_at)}
-                          {jobs.length > 0 && <Badge variant="secondary" className="text-xs">{jobs.length} open posting{jobs.length !== 1 ? 's' : ''}</Badge>}
+                          {jobs.length > 0 && <Badge variant="secondary" className="text-xs">{jobs.length} match{jobs.length !== 1 ? 'es' : ''}</Badge>}
+                          {company.role_keywords && <Badge variant="outline" className="text-xs">Looking for: {company.role_keywords}</Badge>}
                         </div>
                       </div>
                     </div>
