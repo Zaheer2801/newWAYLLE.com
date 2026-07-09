@@ -11,30 +11,27 @@ import { Shield } from 'lucide-react';
 export default function AdminLogin() {
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        toast({ title: 'Login failed', description: error.message, variant: 'destructive' });
+      const { data, error } = await supabase.functions.invoke('admin-access', {
+        body: { code },
+      });
+      if (error || data?.error) {
+        toast({ title: 'Access denied', description: data?.error || 'Invalid access code', variant: 'destructive' });
         return;
       }
 
-      const { data: roleData } = await (supabase as any)
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', data.user.id)
-        .eq('role', 'admin')
-        .maybeSingle();
-
-      if (!roleData) {
-        await supabase.auth.signOut();
-        toast({ title: 'Access denied', description: 'This login is restricted to administrators.', variant: 'destructive' });
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        token_hash: data.token_hash,
+        type: 'magiclink',
+      });
+      if (verifyError) {
+        toast({ title: 'Login failed', description: verifyError.message, variant: 'destructive' });
         return;
       }
 
@@ -58,15 +55,11 @@ export default function AdminLogin() {
 
         <form onSubmit={handleLogin} className="mt-8 space-y-4 text-left">
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@proudcv.com" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
+            <Label htmlFor="code">Access Code</Label>
+            <Input id="code" type="password" value={code} onChange={(e) => setCode(e.target.value)} required placeholder="••••••••" autoFocus />
           </div>
           <Button type="submit" disabled={loading} size="lg" className="w-full">
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading ? 'Verifying...' : 'Enter'}
           </Button>
         </form>
       </Card>
