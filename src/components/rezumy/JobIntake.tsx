@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle } from 'lucide-react';
+import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useApp } from '@/context/AppContext';
 import { mockJobDescription } from '@/data/mockData';
-import { JobDescription, Resume, ResumeContent } from '@/types/resume';
+import { JobDescription, Resume, ResumeContent, CompanyProfile } from '@/types/resume';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
@@ -30,6 +30,25 @@ export default function JobIntake() {
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const [companyUrl, setCompanyUrl] = useState('');
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
+  const [companyLoading, setCompanyLoading] = useState(false);
+
+  const extractCompanyInfo = async () => {
+    if (!companyUrl.trim()) return;
+    setCompanyLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('extract-company-info', { body: { companyUrl } });
+      if (error || data?.error) throw new Error(data?.error || error?.message);
+      setCompanyProfile(data as CompanyProfile);
+      setParsed((prev) => (prev ? { ...prev, companyProfile: data as CompanyProfile } : prev));
+      toast({ title: 'Company info extracted', description: `Found details for ${data.company_name || companyUrl}` });
+    } catch (err: any) {
+      toast({ title: 'Could not read company site', description: err.message || 'Try a different URL.', variant: 'destructive' });
+    } finally {
+      setCompanyLoading(false);
+    }
+  };
 
   const extractUrlFromText = (text: string): string | undefined => {
     const urlMatch = text.match(/https?:\/\/[^\s]+/);
@@ -52,6 +71,7 @@ export default function JobIntake() {
         skills: data.skills || [],
         rawText: text,
         url: detectedUrl,
+        companyProfile: companyProfile || undefined,
       };
       setParsed(job);
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
@@ -81,6 +101,7 @@ export default function JobIntake() {
         skills: data.skills || [],
         rawText: data.rawText || jobUrl,
         url: jobUrl.trim(),
+        companyProfile: companyProfile || undefined,
       };
       setParsed(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });
@@ -250,6 +271,24 @@ export default function JobIntake() {
       {/* Step 2: Job Description */}
       <Card className="p-6 space-y-4">
         <h3 className="text-lg font-semibold text-foreground">Step 2: Enter Job Description</h3>
+
+        <div className="space-y-2 rounded-xl border border-border bg-accent/30 p-4">
+          <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <Building2 className="h-4 w-4 text-primary" /> Company website (optional)
+          </label>
+          <p className="text-xs text-muted-foreground">Add the company's site so your cover letter references their real mission, culture, and products.</p>
+          <div className="flex gap-2">
+            <Input placeholder="https://company.com" value={companyUrl} onChange={(e) => setCompanyUrl(e.target.value)} className="h-9" />
+            <Button size="sm" variant="outline" onClick={extractCompanyInfo} disabled={!companyUrl.trim() || companyLoading} className="gap-1 shrink-0">
+              {companyLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />} Extract
+            </Button>
+          </div>
+          {companyProfile && (
+            <div className="flex items-center gap-1.5 text-xs text-emerald-600">
+              <CheckCircle className="h-3.5 w-3.5" /> {companyProfile.company_name || 'Company'} info ready — will be used in your cover letter
+            </div>
+          )}
+        </div>
 
         <Tabs defaultValue="paste">
           <TabsList className="grid w-full grid-cols-2">

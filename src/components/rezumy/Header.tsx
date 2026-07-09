@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon, Crown, Shield } from 'lucide-react';
+import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon, Crown, Shield, Building2, Kanban } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/components/ThemeProvider';
@@ -15,6 +15,8 @@ const viewLabels: Record<string, string> = {
   preview: 'Preview & Download',
   history: 'Application History',
   admin: 'Admin Panel',
+  watchlist: 'Company Watchlist',
+  pipeline: 'Application Pipeline',
 };
 
 export default function Header() {
@@ -40,7 +42,7 @@ export default function Header() {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {showBack && (
             <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8 sm:h-9 sm:w-9" onClick={() => {
-              const back: Record<string, string> = { dashboard: 'home', 'resume-review': 'dashboard', 'job-intake': 'dashboard', matching: 'job-intake', editor: 'matching', preview: 'editor', history: 'dashboard', admin: 'dashboard' };
+              const back: Record<string, string> = { dashboard: 'home', 'resume-review': 'dashboard', 'job-intake': 'dashboard', matching: 'job-intake', editor: 'matching', preview: 'editor', history: 'dashboard', admin: 'dashboard', watchlist: 'dashboard', pipeline: 'dashboard' };
               setView((back[view] || 'home') as any);
             }}>
               <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -75,6 +77,26 @@ export default function Header() {
               {isAdmin && view !== 'admin' && (
                 <Button variant="ghost" size="icon" onClick={() => setView('admin')} className="text-primary sm:hidden h-8 w-8">
                   <Shield className="h-4 w-4" />
+                </Button>
+              )}
+              {view !== 'watchlist' && view !== 'home' && (
+                <Button variant="ghost" size="sm" onClick={() => setView('watchlist')} className="gap-1 text-muted-foreground hidden sm:inline-flex">
+                  <Building2 className="h-4 w-4" /> Watchlist
+                </Button>
+              )}
+              {view !== 'watchlist' && view !== 'home' && (
+                <Button variant="ghost" size="icon" onClick={() => setView('watchlist')} className="text-muted-foreground sm:hidden h-8 w-8">
+                  <Building2 className="h-4 w-4" />
+                </Button>
+              )}
+              {view !== 'pipeline' && view !== 'home' && (
+                <Button variant="ghost" size="sm" onClick={() => setView('pipeline')} className="gap-1 text-muted-foreground hidden sm:inline-flex">
+                  <Kanban className="h-4 w-4" /> Pipeline
+                </Button>
+              )}
+              {view !== 'pipeline' && view !== 'home' && (
+                <Button variant="ghost" size="icon" onClick={() => setView('pipeline')} className="text-muted-foreground sm:hidden h-8 w-8">
+                  <Kanban className="h-4 w-4" />
                 </Button>
               )}
               {view !== 'history' && view !== 'home' && (

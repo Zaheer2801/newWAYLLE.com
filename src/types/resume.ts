@@ -56,6 +56,7 @@ export interface JobDescription {
   skills: string[];
   rawText: string;
   url?: string;
+  companyProfile?: CompanyProfile;
 }
 
 export interface MatchResult {
@@ -93,4 +94,50 @@ export interface TailoredResumeRecord {
   created_at: string;
 }
 
-export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin';
+export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin' | 'watchlist' | 'pipeline';
+
+export interface TrackedCompany {
+  id: string;
+  user_id: string;
+  company_name: string;
+  career_page_url: string;
+  last_scraped_at: string | null;
+  created_at: string;
+}
+
+export interface DiscoveredJob {
+  id: string;
+  tracked_company_id: string;
+  title: string;
+  url: string;
+  content_hash: string;
+  raw_text: string | null;
+  first_seen_at: string;
+}
+
+export interface CompanyProfile {
+  id: string;
+  company_url: string;
+  company_name: string | null;
+  mission: string | null;
+  culture: string | null;
+  products: string | null;
+  extracted_at: string;
+}
+
+export type ApplicationStatus = 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected';
+
+export interface Application {
+  id: string;
+  user_id: string;
+  discovered_job_id: string | null;
+  tailored_resume_id: string | null;
+  company_name: string;
+  job_title: string;
+  job_url: string | null;
+  status: ApplicationStatus;
+  applied_at: string | null;
+  notes: string | null;
+  updated_at: string;
+  created_at: string;
+}

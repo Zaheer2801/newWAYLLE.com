@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
     }
 
-    const { resume, job } = await req.json();
+    const { resume, job, companyProfile } = await req.json();
     if (!resume || !job) {
       return new Response(JSON.stringify({ error: "Resume and job data are required." }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -33,6 +33,13 @@ Deno.serve(async (req) => {
     }
 
     const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+    const companyContext = companyProfile
+      ? `\nCOMPANY CONTEXT (use this to make the letter specific to ${job.company}, not generic — reference their actual mission/products where it naturally fits):
+${companyProfile.mission ? `Mission: ${companyProfile.mission}` : ''}
+${companyProfile.culture ? `Culture: ${companyProfile.culture}` : ''}
+${companyProfile.products ? `Products: ${companyProfile.products}` : ''}`
+      : '';
 
     const prompt = `You are a professional cover letter writer. Write a compelling, tailored cover letter for the following candidate applying to the specified job.
 
@@ -55,6 +62,7 @@ Company: ${job.company}
 Location: ${job.location}
 Requirements: ${job.requirements.join(', ')}
 Skills needed: ${job.skills.join(', ')}
+${companyContext}
 
 CRITICAL FORMATTING RULES:
 - Use the candidate's ACTUAL name "${resume.name}" — do NOT write "[Your Name]" or any placeholder.

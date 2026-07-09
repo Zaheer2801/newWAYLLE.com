@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.admin-access]
 verify_jwt = false
+
+[functions.discover-jobs]
+verify_jwt = false

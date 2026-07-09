@@ -267,7 +267,7 @@ export default function ResumePreview() {
     setIsGeneratingCL(true);
     try {
       const { data, error } = await supabase.functions.invoke('generate-cover-letter', {
-        body: { resume: content, job: currentJob },
+        body: { resume: content, job: currentJob, companyProfile: currentJob.companyProfile },
       });
       if (error || data?.error) {
         toast({ title: 'Error', description: 'Failed to generate cover letter.', variant: 'destructive' });
