@@ -16,6 +16,8 @@ const ResumePreview = lazy(() => import('@/components/rezumy/ResumePreview'));
 const HistoryDashboard = lazy(() => import('@/components/rezumy/HistoryDashboard'));
 const AdminPanel = lazy(() => import('@/components/rezumy/AdminPanel'));
 const WaylleChat = lazy(() => import('@/components/rezumy/WaylleChat'));
+const CompanyWatchlist = lazy(() => import('@/components/rezumy/CompanyWatchlist'));
+const ApplicationPipeline = lazy(() => import('@/components/rezumy/ApplicationPipeline'));
 
 const LoadingSpinner = () => (
   <div className="flex min-h-[50vh] items-center justify-center">
@@ -74,6 +76,8 @@ export default function Index() {
               {view === 'preview' && <ResumePreview />}
               {view === 'history' && <HistoryDashboard />}
               {view === 'admin' && <AdminPanel />}
+              {view === 'watchlist' && <CompanyWatchlist />}
+              {view === 'pipeline' && <ApplicationPipeline />}
             </motion.div>
           </AnimatePresence>
         </Suspense>

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord } from '@/types/resume';
+import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord, TrackedCompany, DiscoveredJob, Application, ApplicationStatus } from '@/types/resume';
 import { calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
@@ -42,6 +42,19 @@ interface AppContextType {
   fetchHistory: () => Promise<void>;
   saveTailoredResume: () => Promise<void>;
   signOut: () => Promise<void>;
+  trackedCompanies: TrackedCompany[];
+  trackedCompaniesLoading: boolean;
+  fetchTrackedCompanies: () => Promise<void>;
+  addTrackedCompany: (companyName: string, careerPageUrl: string) => Promise<void>;
+  deleteTrackedCompany: (id: string) => Promise<void>;
+  discoveredJobs: DiscoveredJob[];
+  discoveredJobsLoading: boolean;
+  fetchDiscoveredJobs: () => Promise<void>;
+  applications: Application[];
+  applicationsLoading: boolean;
+  fetchApplications: () => Promise<void>;
+  addApplication: (app: { discoveredJobId?: string | null; tailoredResumeId?: string | null; companyName: string; jobTitle: string; jobUrl?: string | null }) => Promise<void>;
+  updateApplicationStatus: (id: string, status: ApplicationStatus) => Promise<void>;
 }
 
 const APP_CONTEXT_KEY = '__PROUDCV_APP_CONTEXT__' as const;
@@ -64,6 +77,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [pendingResumeFilename, setPendingResumeFilename] = useState('');
   const [historyRecords, setHistoryRecords] = useState<TailoredResumeRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [trackedCompanies, setTrackedCompanies] = useState<TrackedCompany[]>([]);
+  const [trackedCompaniesLoading, setTrackedCompaniesLoading] = useState(false);
+  const [discoveredJobs, setDiscoveredJobs] = useState<DiscoveredJob[]>([]);
+  const [discoveredJobsLoading, setDiscoveredJobsLoading] = useState(false);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(false);
 
   // Load resumes from tailored_resumes history
   const loadResumesFromHistory = useCallback(async () => {
@@ -276,6 +295,115 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [session, resumes, selectedResumeId, currentJob, suggestions, currentScore]);
 
+  // Company watchlist
+  const fetchTrackedCompanies = useCallback(async () => {
+    if (!session) return;
+    setTrackedCompaniesLoading(true);
+    try {
+      const { data, error } = await (supabase as any).from('tracked_companies')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data) setTrackedCompanies(data);
+    } catch (err) {
+      console.error('Failed to fetch tracked companies:', err);
+    } finally {
+      setTrackedCompaniesLoading(false);
+    }
+  }, [session]);
+
+  const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string) => {
+    if (!session) return;
+    try {
+      const { error } = await (supabase as any).from('tracked_companies').insert({
+        user_id: session.user.id,
+        company_name: companyName,
+        career_page_url: careerPageUrl,
+      });
+      if (error) throw error;
+      await fetchTrackedCompanies();
+      logActivity('company_tracked', { companyName });
+    } catch (err) {
+      console.error('Failed to add tracked company:', err);
+      throw err;
+    }
+  }, [session, fetchTrackedCompanies]);
+
+  const deleteTrackedCompany = useCallback(async (id: string) => {
+    try {
+      const { error } = await (supabase as any).from('tracked_companies').delete().eq('id', id);
+      if (error) throw error;
+      setTrackedCompanies((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      console.error('Failed to delete tracked company:', err);
+    }
+  }, []);
+
+  // Discovered jobs (RLS scopes rows to the current user's tracked companies)
+  const fetchDiscoveredJobs = useCallback(async () => {
+    if (!session) return;
+    setDiscoveredJobsLoading(true);
+    try {
+      const { data, error } = await (supabase as any).from('discovered_jobs')
+        .select('*')
+        .order('first_seen_at', { ascending: false });
+      if (!error && data) setDiscoveredJobs(data);
+    } catch (err) {
+      console.error('Failed to fetch discovered jobs:', err);
+    } finally {
+      setDiscoveredJobsLoading(false);
+    }
+  }, [session]);
+
+  // Application pipeline
+  const fetchApplications = useCallback(async () => {
+    if (!session) return;
+    setApplicationsLoading(true);
+    try {
+      const { data, error } = await (supabase as any).from('applications')
+        .select('*')
+        .order('updated_at', { ascending: false });
+      if (!error && data) setApplications(data);
+    } catch (err) {
+      console.error('Failed to fetch applications:', err);
+    } finally {
+      setApplicationsLoading(false);
+    }
+  }, [session]);
+
+  const addApplication = useCallback(async (app: { discoveredJobId?: string | null; tailoredResumeId?: string | null; companyName: string; jobTitle: string; jobUrl?: string | null }) => {
+    if (!session) return;
+    try {
+      const { error } = await (supabase as any).from('applications').insert({
+        user_id: session.user.id,
+        discovered_job_id: app.discoveredJobId ?? null,
+        tailored_resume_id: app.tailoredResumeId ?? null,
+        company_name: app.companyName,
+        job_title: app.jobTitle,
+        job_url: app.jobUrl ?? null,
+        status: 'saved',
+      });
+      if (error) throw error;
+      await fetchApplications();
+      logActivity('application_saved', { companyName: app.companyName, jobTitle: app.jobTitle });
+    } catch (err) {
+      console.error('Failed to add application:', err);
+      throw err;
+    }
+  }, [session, fetchApplications]);
+
+  const updateApplicationStatus = useCallback(async (id: string, status: ApplicationStatus) => {
+    try {
+      const { error } = await (supabase as any).from('applications')
+        .update({ status, applied_at: status === 'applied' ? new Date().toISOString() : undefined })
+        .eq('id', id);
+      if (error) throw error;
+      setApplications((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
+      logActivity('application_status_updated', { applicationId: id, status });
+    } catch (err) {
+      console.error('Failed to update application status:', err);
+    }
+  }, []);
+
   return (
     <AppContext.Provider
       value={{
@@ -287,6 +415,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isAiLoading, setIsAiLoading,
         pendingResumeData, pendingResumeFilename, setPendingResume, confirmResumeUpload,
         historyRecords, historyLoading, fetchHistory, saveTailoredResume, signOut,
+        trackedCompanies, trackedCompaniesLoading, fetchTrackedCompanies, addTrackedCompany, deleteTrackedCompany,
+        discoveredJobs, discoveredJobsLoading, fetchDiscoveredJobs,
+        applications, applicationsLoading, fetchApplications, addApplication, updateApplicationStatus,
       }}
     >
       {children}
