@@ -2,3 +2,6 @@ project_id = "nlugyrvgrcjrouhsepfe"
 
 [functions.dodo-webhook]
 verify_jwt = false
+
+[functions.admin-access]
+verify_jwt = false
