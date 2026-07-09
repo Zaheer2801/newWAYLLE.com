@@ -80,7 +80,7 @@ Skills: ${resume.skills?.map((s: any) => `${s.category}: ${s.skills.join(", ")}`
 
     let content: string;
     try {
-      content = await geminiComplete(GEMINI_API_KEY, "gemini-3-flash-preview", [
+      content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash", [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ]);
