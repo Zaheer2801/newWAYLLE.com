@@ -9,6 +9,13 @@ const corsHeaders = {
 // user — they only ever interact with the access code itself.
 const ADMIN_EMAIL = 'admin@proudcv.com';
 
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let result = 0;
+  for (let i = 0; i < a.length; i++) result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return result === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
@@ -17,7 +24,7 @@ Deno.serve(async (req) => {
     const ADMIN_ACCESS_CODE = Deno.env.get('ADMIN_ACCESS_CODE');
     if (!ADMIN_ACCESS_CODE) throw new Error('ADMIN_ACCESS_CODE is not configured');
 
-    if (!code || code !== ADMIN_ACCESS_CODE) {
+    if (!code || typeof code !== 'string' || !timingSafeEqual(code, ADMIN_ACCESS_CODE)) {
       return new Response(JSON.stringify({ error: 'Invalid access code' }), {
         status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
