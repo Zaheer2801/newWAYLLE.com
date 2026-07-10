@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord, TrackedCompany, DiscoveredJob, Application, ApplicationStatus } from '@/types/resume';
+import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord, TrackedCompany, DiscoveredJob, Application, ApplicationStatus, JobPreferences } from '@/types/resume';
 import { calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
@@ -45,8 +45,12 @@ interface AppContextType {
   trackedCompanies: TrackedCompany[];
   trackedCompaniesLoading: boolean;
   fetchTrackedCompanies: () => Promise<void>;
-  addTrackedCompany: (companyName: string, careerPageUrl: string, roleKeywords?: string) => Promise<void>;
+  addTrackedCompany: (companyName: string, careerPageUrl: string) => Promise<void>;
   deleteTrackedCompany: (id: string) => Promise<void>;
+  jobPreferences: JobPreferences | null;
+  jobPreferencesLoading: boolean;
+  fetchJobPreferences: () => Promise<void>;
+  saveJobPreferences: (prefs: { targetRoles: string[]; experienceYears: number | null; employmentTypes: string[]; workAuthorization: string; locations: string[] }) => Promise<void>;
   discoveredJobs: DiscoveredJob[];
   discoveredJobsLoading: boolean;
   fetchDiscoveredJobs: () => Promise<void>;
@@ -79,6 +83,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [trackedCompanies, setTrackedCompanies] = useState<TrackedCompany[]>([]);
   const [trackedCompaniesLoading, setTrackedCompaniesLoading] = useState(false);
+  const [jobPreferences, setJobPreferences] = useState<JobPreferences | null>(null);
+  const [jobPreferencesLoading, setJobPreferencesLoading] = useState(false);
   const [discoveredJobs, setDiscoveredJobs] = useState<DiscoveredJob[]>([]);
   const [discoveredJobsLoading, setDiscoveredJobsLoading] = useState(false);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -311,14 +317,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [session]);
 
-  const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string, roleKeywords?: string) => {
+  const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string) => {
     if (!session) return;
     try {
       const { error } = await (supabase as any).from('tracked_companies').insert({
         user_id: session.user.id,
         company_name: companyName,
         career_page_url: careerPageUrl,
-        role_keywords: roleKeywords?.trim() || null,
       });
       if (error) throw error;
       await fetchTrackedCompanies();
@@ -338,6 +343,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
       console.error('Failed to delete tracked company:', err);
     }
   }, []);
+
+  // Job preferences (one-time profile that scopes discovery for every tracked company)
+  const fetchJobPreferences = useCallback(async () => {
+    if (!session) return;
+    setJobPreferencesLoading(true);
+    try {
+      const { data, error } = await (supabase as any).from('job_preferences')
+        .select('*')
+        .maybeSingle();
+      if (!error) setJobPreferences(data || null);
+    } catch (err) {
+      console.error('Failed to fetch job preferences:', err);
+    } finally {
+      setJobPreferencesLoading(false);
+    }
+  }, [session]);
+
+  const saveJobPreferences = useCallback(async (prefs: { targetRoles: string[]; experienceYears: number | null; employmentTypes: string[]; workAuthorization: string; locations: string[] }) => {
+    if (!session) return;
+    try {
+      const { error } = await (supabase as any).from('job_preferences').upsert({
+        user_id: session.user.id,
+        target_roles: prefs.targetRoles,
+        experience_years: prefs.experienceYears,
+        employment_types: prefs.employmentTypes,
+        work_authorization: prefs.workAuthorization,
+        locations: prefs.locations,
+      }, { onConflict: 'user_id' });
+      if (error) throw error;
+      await fetchJobPreferences();
+      logActivity('job_preferences_saved');
+    } catch (err) {
+      console.error('Failed to save job preferences:', err);
+      throw err;
+    }
+  }, [session, fetchJobPreferences]);
 
   // Discovered jobs (RLS scopes rows to the current user's tracked companies)
   const fetchDiscoveredJobs = useCallback(async () => {
@@ -417,6 +458,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         pendingResumeData, pendingResumeFilename, setPendingResume, confirmResumeUpload,
         historyRecords, historyLoading, fetchHistory, saveTailoredResume, signOut,
         trackedCompanies, trackedCompaniesLoading, fetchTrackedCompanies, addTrackedCompany, deleteTrackedCompany,
+        jobPreferences, jobPreferencesLoading, fetchJobPreferences, saveJobPreferences,
         discoveredJobs, discoveredJobsLoading, fetchDiscoveredJobs,
         applications, applicationsLoading, fetchApplications, addApplication, updateApplicationStatus,
       }}

@@ -101,8 +101,22 @@ export interface TrackedCompany {
   user_id: string;
   company_name: string;
   career_page_url: string;
-  role_keywords: string | null;
   last_scraped_at: string | null;
+  created_at: string;
+}
+
+export type WorkAuthorization = 'us_citizen_gc' | 'need_sponsorship' | 'visa_no_sponsorship_needed' | 'no_restriction';
+export type EmploymentType = 'full-time' | 'part-time' | 'internship' | 'contract';
+
+export interface JobPreferences {
+  id: string;
+  user_id: string;
+  target_roles: string[];
+  experience_years: number | null;
+  employment_types: EmploymentType[];
+  work_authorization: WorkAuthorization;
+  locations: string[];
+  updated_at: string;
   created_at: string;
 }
 
