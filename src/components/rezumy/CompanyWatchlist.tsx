@@ -479,11 +479,14 @@ export default function CompanyWatchlist() {
 
                   {jobs.length > 0 && (
                     <div className="mt-4 space-y-2 border-t pt-4">
-                      {jobs.map((job) => (
+                      {jobs.map((job) => {
+                        const isNew = Date.now() - new Date(job.first_seen_at).getTime() < 3 * 24 * 60 * 60 * 1000;
+                        return (
                         <div key={job.id} className="flex items-center justify-between gap-3 rounded-lg bg-accent/40 p-3">
                           <div className="flex items-center gap-2 min-w-0">
                             <Briefcase className="h-4 w-4 shrink-0 text-primary" />
                             <span className="truncate text-sm font-medium text-foreground">{job.title}</span>
+                            {isNew && <Badge className="shrink-0 bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/15 text-[10px] px-1.5 py-0">New</Badge>}
                           </div>
                           <Button
                             size="sm"
@@ -494,7 +497,8 @@ export default function CompanyWatchlist() {
                             {tailoringJobId === job.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} Tailor & Apply
                           </Button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 

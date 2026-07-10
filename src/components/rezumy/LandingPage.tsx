@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowRight, Upload, Search, Sparkles, FileCheck, Check, X, Crown, Mail } from 'lucide-react';
+import { ArrowRight, Upload, Search, Sparkles, FileCheck, Check, X, Crown, Mail, Building2, Kanban, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -65,14 +65,15 @@ export default function LandingPage() {
       </div>
 
       {/* Hero Section */}
-      <section className="relative min-h-[60vh] sm:min-h-[70vh] flex items-center justify-center overflow-hidden">
-        <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 text-center">
+      <section className="relative py-16 sm:py-24 lg:min-h-[75vh] lg:flex lg:items-center overflow-hidden">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-12 lg:gap-8 items-center">
           <motion.div
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
+            className="text-center lg:text-left"
           >
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl flex items-center justify-center gap-0.5 sm:gap-1 flex-wrap">
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-6xl flex items-center justify-center lg:justify-start gap-0.5 sm:gap-1 flex-wrap">
               <span className="text-foreground">Proud</span>
               <RotatingText
                 texts={['CV', 'Resume', 'Career', 'Future']}
@@ -88,21 +89,39 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.5, duration: 0.8 }}
-              className="mx-auto mt-4 sm:mt-6 max-w-lg text-base sm:text-lg text-muted-foreground leading-relaxed px-2"
+              className="mx-auto lg:mx-0 mt-4 sm:mt-6 max-w-lg text-base sm:text-lg text-muted-foreground leading-relaxed px-2 lg:px-0"
             >
-              AI-powered resume tailoring for every job application.
+              Tailor your resume to any job in seconds, then let AI watch career pages for roles that actually fit — and track every application in one place.
             </motion.p>
 
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.7, duration: 0.6 }}
-              className="mt-8 sm:mt-12"
+              transition={{ delay: 0.65, duration: 0.6 }}
+              className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-2"
+            >
+              {[
+                { icon: Sparkles, label: 'AI-tailored resumes' },
+                { icon: Building2, label: 'Company watchlist' },
+                { icon: Kanban, label: 'Application tracking' },
+              ].map((f) => (
+                <span key={f.label} className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-card/50 backdrop-blur-sm px-3 py-1.5 text-xs font-medium text-foreground/80">
+                  <f.icon className="h-3.5 w-3.5 text-emerald-400" /> {f.label}
+                </span>
+              ))}
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.8, duration: 0.6 }}
+              className="mt-8 sm:mt-10"
             >
               <motion.div
                 whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+                className="inline-block"
               >
                 <Button
                   size="lg"
@@ -121,6 +140,8 @@ export default function LandingPage() {
               </motion.div>
             </motion.div>
           </motion.div>
+
+          <HeroPreviewCard />
         </div>
       </section>
 
@@ -337,6 +358,83 @@ export default function LandingPage() {
       <PricingDialog open={pricingOpen} onOpenChange={setPricingOpen} onSuccess={() => setPricingOpen(false)} />
       <ContactSalesDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
+  );
+}
+
+/* ─── Hero preview card — a lightweight mock of the app's actual match-score
+   view, so the hero shows real product language instead of only describing it ─── */
+function HeroPreviewCard() {
+  const score = 94;
+  const r = 54;
+  const circumference = 2 * Math.PI * r;
+  const filled = (score / 100) * circumference;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 30, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ delay: 0.4, duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+      className="relative mx-auto w-full max-w-sm"
+    >
+      <div className="relative rounded-2xl border border-border/40 bg-card/50 backdrop-blur-2xl p-6 shadow-2xl shadow-emerald-500/10">
+        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.06] to-transparent pointer-events-none" />
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
+              <FileText className="h-4 w-4 text-emerald-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground truncate">Senior Product Manager</p>
+              <p className="text-xs text-muted-foreground truncate">Tailored for Stripe</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative z-10 mx-auto mt-5 h-32 w-32">
+          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+            <circle cx="60" cy="60" r={r} className="fill-none stroke-border/50" strokeWidth="8" />
+            <motion.circle
+              cx="60" cy="60" r={r}
+              className="fill-none stroke-emerald-400"
+              strokeWidth="8"
+              strokeLinecap="round"
+              initial={{ strokeDasharray: `0 ${circumference}` }}
+              whileInView={{ strokeDasharray: `${filled} ${circumference - filled}` }}
+              viewport={{ once: true }}
+              transition={{ duration: 1.2, delay: 0.6, ease: 'easeOut' }}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-2xl font-bold text-foreground">{score}%</span>
+            <span className="text-[11px] text-muted-foreground">Match Score</span>
+          </div>
+        </div>
+
+        <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-1.5">
+          {['Product Strategy', 'Roadmapping', 'SQL'].map((skill) => (
+            <span key={skill} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-400">
+              <Check className="h-2.5 w-2.5" /> {skill}
+            </span>
+          ))}
+        </div>
+
+        <div className="relative z-10 mt-5 flex items-center justify-between border-t border-border/40 pt-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-emerald-400" /> 3 new matches this week</span>
+          <span className="flex items-center gap-1.5"><Kanban className="h-3.5 w-3.5 text-emerald-400" /> Applied</span>
+        </div>
+      </div>
+
+      {/* Floating accent card */}
+      <motion.div
+        initial={{ opacity: 0, y: 10, x: 10 }}
+        animate={{ opacity: 1, y: 0, x: 0 }}
+        transition={{ delay: 1, duration: 0.6 }}
+        className="absolute -bottom-4 -left-4 hidden sm:flex items-center gap-2 rounded-xl border border-border/40 bg-card/80 backdrop-blur-xl px-3.5 py-2.5 shadow-xl"
+      >
+        <Sparkles className="h-4 w-4 text-emerald-400" />
+        <span className="text-xs font-medium text-foreground">Cover letter ready</span>
+      </motion.div>
+    </motion.div>
   );
 }
 
