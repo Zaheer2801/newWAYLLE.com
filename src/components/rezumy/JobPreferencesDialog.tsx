@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, X, Loader2, Settings2 } from 'lucide-react';
+import { Plus, X, Loader2, Settings2, Sparkles, FileQuestion } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 import { EmploymentType, WorkAuthorization } from '@/types/resume';
 
 const EMPLOYMENT_TYPE_OPTIONS: { value: EmploymentType; label: string }[] = [
@@ -64,7 +65,7 @@ function TagInput({ label, placeholder, values, onChange }: { label: string; pla
 }
 
 export default function JobPreferencesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { jobPreferences, saveJobPreferences } = useApp();
+  const { jobPreferences, saveJobPreferences, resumes, setView } = useApp();
   const { toast } = useToast();
   const [targetRoles, setTargetRoles] = useState<string[]>([]);
   const [experienceYears, setExperienceYears] = useState('');
@@ -73,6 +74,11 @@ export default function JobPreferencesDialog({ open, onOpenChange }: { open: boo
   const [locations, setLocations] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const [suggestPanelOpen, setSuggestPanelOpen] = useState(false);
+  const [selectedResumeId, setSelectedResumeId] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestedRoles, setSuggestedRoles] = useState<string[] | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setTargetRoles(jobPreferences?.target_roles || []);
@@ -80,10 +86,34 @@ export default function JobPreferencesDialog({ open, onOpenChange }: { open: boo
     setEmploymentTypes(jobPreferences?.employment_types || []);
     setWorkAuthorization(jobPreferences?.work_authorization || 'no_restriction');
     setLocations(jobPreferences?.locations || []);
-  }, [open, jobPreferences]);
+    setSuggestPanelOpen(false);
+    setSuggestedRoles(null);
+    setSelectedResumeId(resumes[0]?.id || '');
+  }, [open, jobPreferences, resumes]);
 
   const toggleEmploymentType = (type: string, checked: boolean) => {
     setEmploymentTypes((prev) => (checked ? [...prev, type] : prev.filter((t) => t !== type)));
+  };
+
+  const handleSuggestRoles = async () => {
+    const resume = resumes.find((r) => r.id === selectedResumeId);
+    if (!resume) return;
+    setSuggesting(true);
+    setSuggestedRoles(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('suggest-job-roles', { body: { resume: resume.content } });
+      if (error || data?.error) throw new Error(data?.error || error?.message);
+      setSuggestedRoles((data.suggestions || []).filter((r: string) => !targetRoles.includes(r)));
+    } catch (err: any) {
+      toast({ title: 'Could not generate suggestions', description: err.message || 'Try again.', variant: 'destructive' });
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const addSuggestedRole = (role: string) => {
+    setTargetRoles((prev) => (prev.includes(role) ? prev : [...prev, role]));
+    setSuggestedRoles((prev) => (prev || []).filter((r) => r !== role));
   };
 
   const handleSave = async () => {
@@ -123,6 +153,65 @@ export default function JobPreferencesDialog({ open, onOpenChange }: { open: boo
           </p>
 
           <TagInput label="Target roles" placeholder="e.g. Software Engineer" values={targetRoles} onChange={setTargetRoles} />
+
+          {!suggestPanelOpen ? (
+            <button
+              type="button"
+              onClick={() => setSuggestPanelOpen(true)}
+              className="flex items-center gap-1.5 text-xs font-medium text-primary hover:underline -mt-2"
+            >
+              <Sparkles className="h-3.5 w-3.5" /> Not sure? Suggest roles from my resume
+            </button>
+          ) : (
+            <div className="-mt-2 space-y-3 rounded-xl border border-border bg-accent/30 p-4">
+              {resumes.length === 0 ? (
+                <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <FileQuestion className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    You don't have a resume in your library yet.{' '}
+                    <button type="button" onClick={() => { onOpenChange(false); setView('dashboard'); }} className="font-medium text-primary hover:underline">
+                      Upload one
+                    </button>{' '}
+                    first, then come back.
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <Select value={selectedResumeId} onValueChange={setSelectedResumeId}>
+                      <SelectTrigger className="h-9"><SelectValue placeholder="Choose a resume" /></SelectTrigger>
+                      <SelectContent>
+                        {resumes.map((r) => <SelectItem key={r.id} value={r.id}>{r.filename}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Button type="button" size="sm" variant="outline" onClick={handleSuggestRoles} disabled={!selectedResumeId || suggesting} className="gap-1.5 shrink-0">
+                      {suggesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} Suggest
+                    </Button>
+                  </div>
+                  {suggestedRoles && suggestedRoles.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-muted-foreground">Click to add:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestedRoles.map((role) => (
+                          <button
+                            key={role}
+                            type="button"
+                            onClick={() => addSuggestedRole(role)}
+                            className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-background px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10"
+                          >
+                            <Plus className="h-3 w-3" /> {role}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {suggestedRoles && suggestedRoles.length === 0 && (
+                    <p className="text-xs text-muted-foreground">All suggested roles are already added.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label>Years of experience</Label>
