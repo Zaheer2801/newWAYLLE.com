@@ -1,16 +1,19 @@
 import { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Building2, Plus, Trash2, Briefcase, ExternalLink, Clock, Loader2, Sparkles, Inbox, Settings2, Pencil } from 'lucide-react';
+import { Building2, Plus, Trash2, Briefcase, ExternalLink, Clock, Loader2, Sparkles, Inbox, Settings2, Pencil, Wand2, ListPlus, Check, X as XIcon, Crown } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useSubscription } from '@/hooks/useSubscription';
 import { JobDescription } from '@/types/resume';
 import { mockJobDescription } from '@/data/mockData';
 import JobPreferencesDialog from './JobPreferencesDialog';
+import PricingDialog from './PricingDialog';
 
 const WORK_AUTH_LABELS: Record<string, string> = {
   us_citizen_gc: 'US Citizen / GC',
@@ -18,6 +21,12 @@ const WORK_AUTH_LABELS: Record<string, string> = {
   visa_no_sponsorship_needed: 'On visa, no future sponsorship',
   no_restriction: 'No restriction',
 };
+
+const FREE_COMPANY_CAP = 5;
+const PREMIUM_COMPANY_CAP = 50;
+
+type BulkRowStatus = 'pending' | 'resolving' | 'added' | 'failed';
+interface BulkRow { name: string; status: BulkRowStatus; detail?: string; }
 
 function timeAgo(iso: string | null): string {
   if (!iso) return 'Never scraped';
@@ -33,14 +42,21 @@ export default function CompanyWatchlist() {
     trackedCompanies, trackedCompaniesLoading, fetchTrackedCompanies, addTrackedCompany, deleteTrackedCompany,
     discoveredJobs, discoveredJobsLoading, fetchDiscoveredJobs,
     jobPreferences, jobPreferencesLoading, fetchJobPreferences,
-    setCurrentJob, runMatching, setView, resumes, addApplication,
+    setCurrentJob, runMatching, setView, resumes, addApplication, session,
   } = useApp();
   const { toast } = useToast();
+  const { isPremium, refetch: refetchSub } = useSubscription(session?.user?.id);
   const [companyName, setCompanyName] = useState('');
   const [careerUrl, setCareerUrl] = useState('');
   const [adding, setAdding] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [tailoringJobId, setTailoringJobId] = useState<string | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkRows, setBulkRows] = useState<BulkRow[]>([]);
+  const [bulkRunning, setBulkRunning] = useState(false);
 
   useEffect(() => {
     fetchTrackedCompanies();
@@ -49,6 +65,8 @@ export default function CompanyWatchlist() {
   }, [fetchTrackedCompanies, fetchDiscoveredJobs, fetchJobPreferences]);
 
   const hasPreferences = !!jobPreferences && jobPreferences.target_roles.length > 0;
+  const companyCap = isPremium ? PREMIUM_COMPANY_CAP : FREE_COMPANY_CAP;
+  const atCap = trackedCompanies.length >= companyCap;
 
   const jobsByCompany = useMemo(() => {
     const map = new Map<string, typeof discoveredJobs>();
@@ -65,6 +83,11 @@ export default function CompanyWatchlist() {
     if (!hasPreferences) {
       setPreferencesOpen(true);
       toast({ title: 'Set your job preferences first', description: 'We need to know what role, experience level, and location you want before we can filter postings.' });
+      return;
+    }
+    if (atCap) {
+      setShowPricing(true);
+      toast({ title: `You've hit your ${companyCap}-company limit`, description: isPremium ? undefined : 'Upgrade to track more companies.', variant: 'destructive' });
       return;
     }
     let normalizedUrl: string;
@@ -84,6 +107,64 @@ export default function CompanyWatchlist() {
       toast({ title: 'Failed to add company', description: err.message || 'Try again.', variant: 'destructive' });
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleFindCareerPage = async () => {
+    if (!companyName.trim()) return;
+    setResolving(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: companyName.trim() } });
+      if (error) throw error;
+      if (data?.resolved && data.careerPageUrl) {
+        setCareerUrl(data.careerPageUrl);
+        toast({ title: 'Found it', description: data.careerPageUrl });
+      } else {
+        toast({ title: "Couldn't find it automatically", description: data?.reason || 'Enter the career page URL manually.', variant: 'destructive' });
+      }
+    } catch (err: any) {
+      toast({ title: 'Lookup failed', description: err.message || 'Enter the career page URL manually.', variant: 'destructive' });
+    } finally {
+      setResolving(false);
+    }
+  };
+
+  const handleBulkAdd = async () => {
+    const names = [...new Set(bulkText.split('\n').map((l) => l.trim()).filter(Boolean))];
+    if (names.length === 0) return;
+    if (!hasPreferences) {
+      setBulkOpen(false);
+      setPreferencesOpen(true);
+      toast({ title: 'Set your job preferences first', description: 'We need this before tracking any companies.' });
+      return;
+    }
+    const availableSlots = companyCap - trackedCompanies.length;
+    if (availableSlots <= 0) {
+      setShowPricing(true);
+      toast({ title: `You've hit your ${companyCap}-company limit`, description: isPremium ? undefined : 'Upgrade to track more companies.', variant: 'destructive' });
+      return;
+    }
+    const toProcess = names.slice(0, availableSlots);
+    setBulkRows(toProcess.map((name) => ({ name, status: 'pending' as BulkRowStatus })));
+    setBulkRunning(true);
+    for (let i = 0; i < toProcess.length; i++) {
+      const name = toProcess[i];
+      setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'resolving' } : r)));
+      try {
+        const { data, error } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: name } });
+        if (error || !data?.resolved || !data.careerPageUrl) {
+          setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail: data?.reason || 'Could not resolve career page' } : r)));
+          continue;
+        }
+        await addTrackedCompany(name, data.careerPageUrl);
+        setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'added', detail: data.careerPageUrl } : r)));
+      } catch (err: any) {
+        setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail: err.message || 'Failed' } : r)));
+      }
+    }
+    setBulkRunning(false);
+    if (names.length > toProcess.length) {
+      toast({ title: `Only added ${toProcess.length} of ${names.length}`, description: `You'd exceed your ${companyCap}-company limit. Remove some or upgrade to add the rest.` });
     }
   };
 
@@ -166,17 +247,63 @@ export default function CompanyWatchlist() {
       </Card>
 
       <Card className="p-6 space-y-4">
-        <h3 className="text-lg font-semibold text-foreground">Add a company to watch</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input placeholder="Company name (e.g. Acme Inc.)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-          <Input placeholder="Career page URL (e.g. https://acme.com/careers)" value={careerUrl} onChange={(e) => setCareerUrl(e.target.value)} />
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold text-foreground">Add a company to watch</h3>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">{trackedCompanies.length}/{companyCap} tracked</span>
+            <Button variant="ghost" size="sm" onClick={() => setBulkOpen((v) => !v)} className="gap-1.5 text-xs">
+              <ListPlus className="h-3.5 w-3.5" /> Bulk add
+            </Button>
+          </div>
         </div>
-        <Button onClick={handleAddCompany} disabled={!companyName.trim() || !careerUrl.trim() || adding} className="gap-2">
-          {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add Company
-        </Button>
+
+        {!bulkOpen ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input placeholder="Company name (e.g. Acme Inc.)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+              <div className="flex gap-2">
+                <Input placeholder="Career page URL (e.g. https://acme.com/careers)" value={careerUrl} onChange={(e) => setCareerUrl(e.target.value)} />
+                <Button type="button" variant="outline" onClick={handleFindCareerPage} disabled={!companyName.trim() || resolving} className="gap-1.5 shrink-0" title="Auto-find the career page from the company name">
+                  {resolving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Find it
+                </Button>
+              </div>
+            </div>
+            <Button onClick={handleAddCompany} disabled={!companyName.trim() || !careerUrl.trim() || adding} className="gap-2">
+              {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add Company
+            </Button>
+          </>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">Paste one company name per line — we'll automatically find and validate each career page.</p>
+            <Textarea
+              placeholder={'Acme Inc.\nExample Corp\nNorthwind Traders'}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              className="min-h-[120px]"
+              disabled={bulkRunning}
+            />
+            <Button onClick={handleBulkAdd} disabled={!bulkText.trim() || bulkRunning} className="gap-2">
+              {bulkRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListPlus className="h-4 w-4" />} Resolve & Add All
+            </Button>
+            {bulkRows.length > 0 && (
+              <div className="space-y-1.5 rounded-lg border border-border p-3">
+                {bulkRows.map((row, i) => (
+                  <div key={i} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="truncate text-foreground">{row.name}</span>
+                    {row.status === 'pending' && <span className="text-xs text-muted-foreground shrink-0">Waiting…</span>}
+                    {row.status === 'resolving' && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />}
+                    {row.status === 'added' && <span className="flex items-center gap-1 text-xs text-emerald-600 shrink-0"><Check className="h-3.5 w-3.5" /> Added</span>}
+                    {row.status === 'failed' && <span className="flex items-center gap-1 text-xs text-red-600 shrink-0" title={row.detail}><XIcon className="h-3.5 w-3.5" /> Failed</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </Card>
 
       <JobPreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
+      <PricingDialog open={showPricing} onOpenChange={setShowPricing} onSuccess={refetchSub} />
 
       {trackedCompaniesLoading ? (
         <div className="flex items-center justify-center py-16">
