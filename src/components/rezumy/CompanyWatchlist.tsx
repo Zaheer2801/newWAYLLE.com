@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Building2, Plus, Trash2, Briefcase, ExternalLink, Clock, Loader2, Sparkles, Inbox } from 'lucide-react';
+import { Building2, Plus, Trash2, Briefcase, ExternalLink, Clock, Loader2, Sparkles, Inbox, Settings2, Pencil } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { JobDescription } from '@/types/resume';
 import { mockJobDescription } from '@/data/mockData';
+import JobPreferencesDialog from './JobPreferencesDialog';
+
+const WORK_AUTH_LABELS: Record<string, string> = {
+  us_citizen_gc: 'US Citizen / GC',
+  need_sponsorship: 'Needs sponsorship',
+  visa_no_sponsorship_needed: 'On visa, no future sponsorship',
+  no_restriction: 'No restriction',
+};
 
 function timeAgo(iso: string | null): string {
   if (!iso) return 'Never scraped';
@@ -24,19 +32,23 @@ export default function CompanyWatchlist() {
   const {
     trackedCompanies, trackedCompaniesLoading, fetchTrackedCompanies, addTrackedCompany, deleteTrackedCompany,
     discoveredJobs, discoveredJobsLoading, fetchDiscoveredJobs,
+    jobPreferences, jobPreferencesLoading, fetchJobPreferences,
     setCurrentJob, runMatching, setView, resumes, addApplication,
   } = useApp();
   const { toast } = useToast();
   const [companyName, setCompanyName] = useState('');
   const [careerUrl, setCareerUrl] = useState('');
-  const [roleKeywords, setRoleKeywords] = useState('');
   const [adding, setAdding] = useState(false);
   const [tailoringJobId, setTailoringJobId] = useState<string | null>(null);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
 
   useEffect(() => {
     fetchTrackedCompanies();
     fetchDiscoveredJobs();
-  }, [fetchTrackedCompanies, fetchDiscoveredJobs]);
+    fetchJobPreferences();
+  }, [fetchTrackedCompanies, fetchDiscoveredJobs, fetchJobPreferences]);
+
+  const hasPreferences = !!jobPreferences && jobPreferences.target_roles.length > 0;
 
   const jobsByCompany = useMemo(() => {
     const map = new Map<string, typeof discoveredJobs>();
@@ -50,6 +62,11 @@ export default function CompanyWatchlist() {
 
   const handleAddCompany = async () => {
     if (!companyName.trim() || !careerUrl.trim()) return;
+    if (!hasPreferences) {
+      setPreferencesOpen(true);
+      toast({ title: 'Set your job preferences first', description: 'We need to know what role, experience level, and location you want before we can filter postings.' });
+      return;
+    }
     let normalizedUrl: string;
     try {
       normalizedUrl = new URL(careerUrl.trim()).toString();
@@ -57,17 +74,12 @@ export default function CompanyWatchlist() {
       toast({ title: 'Invalid URL', description: 'Enter a full career page URL, e.g. https://company.com/careers', variant: 'destructive' });
       return;
     }
-    if (!roleKeywords.trim()) {
-      toast({ title: 'Role required', description: 'Tell us what role you want (e.g. "Backend Engineer") so we only surface matching postings.', variant: 'destructive' });
-      return;
-    }
     setAdding(true);
     try {
-      await addTrackedCompany(companyName.trim(), normalizedUrl, roleKeywords.trim());
+      await addTrackedCompany(companyName.trim(), normalizedUrl);
       setCompanyName('');
       setCareerUrl('');
-      setRoleKeywords('');
-      toast({ title: 'Company added', description: `We'll check ${companyName.trim()} for "${roleKeywords.trim()}" postings on the next discovery run.` });
+      toast({ title: 'Company added', description: `We'll check ${companyName.trim()} against your job preferences on the next discovery run.` });
     } catch (err: any) {
       toast({ title: 'Failed to add company', description: err.message || 'Try again.', variant: 'destructive' });
     } finally {
@@ -123,20 +135,48 @@ export default function CompanyWatchlist() {
         <p className="mt-1 text-muted-foreground">Track companies you care about — we'll scan their career pages and surface new openings here.</p>
       </div>
 
+      {/* Job preferences — set once, applies to every tracked company */}
+      <Card className="p-6 space-y-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent">
+              <Settings2 className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold text-foreground">Your Job Search Preferences</h3>
+              <p className="text-sm text-muted-foreground">Set once — every company below is filtered against this, so you only see roles that fit.</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setPreferencesOpen(true)} className="gap-1.5 shrink-0">
+            <Pencil className="h-3.5 w-3.5" /> {hasPreferences ? 'Edit' : 'Set Up'}
+          </Button>
+        </div>
+        {!jobPreferencesLoading && hasPreferences && jobPreferences && (
+          <div className="flex flex-wrap gap-1.5 border-t pt-3">
+            {jobPreferences.target_roles.map((r) => <Badge key={r} className="text-xs">{r}</Badge>)}
+            {jobPreferences.experience_years != null && <Badge variant="secondary" className="text-xs">{jobPreferences.experience_years} yrs exp</Badge>}
+            {jobPreferences.employment_types.map((t) => <Badge key={t} variant="secondary" className="text-xs capitalize">{t}</Badge>)}
+            <Badge variant="outline" className="text-xs">{WORK_AUTH_LABELS[jobPreferences.work_authorization]}</Badge>
+            {jobPreferences.locations.map((l) => <Badge key={l} variant="outline" className="text-xs">{l}</Badge>)}
+          </div>
+        )}
+        {!jobPreferencesLoading && !hasPreferences && (
+          <p className="border-t pt-3 text-sm text-amber-600">Not set up yet — add your preferences before tracking a company.</p>
+        )}
+      </Card>
+
       <Card className="p-6 space-y-4">
         <h3 className="text-lg font-semibold text-foreground">Add a company to watch</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input placeholder="Company name (e.g. Acme Inc.)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
           <Input placeholder="Career page URL (e.g. https://acme.com/careers)" value={careerUrl} onChange={(e) => setCareerUrl(e.target.value)} />
         </div>
-        <div>
-          <Input placeholder="Role you want (e.g. Backend Engineer, Senior Product Manager)" value={roleKeywords} onChange={(e) => setRoleKeywords(e.target.value)} />
-          <p className="mt-1.5 text-xs text-muted-foreground">We only surface postings that match this — not every open role at the company.</p>
-        </div>
-        <Button onClick={handleAddCompany} disabled={!companyName.trim() || !careerUrl.trim() || !roleKeywords.trim() || adding} className="gap-2">
+        <Button onClick={handleAddCompany} disabled={!companyName.trim() || !careerUrl.trim() || adding} className="gap-2">
           {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add Company
         </Button>
       </Card>
+
+      <JobPreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
 
       {trackedCompaniesLoading ? (
         <div className="flex items-center justify-center py-16">
@@ -168,7 +208,6 @@ export default function CompanyWatchlist() {
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <Clock className="h-3 w-3" /> {timeAgo(company.last_scraped_at)}
                           {jobs.length > 0 && <Badge variant="secondary" className="text-xs">{jobs.length} match{jobs.length !== 1 ? 'es' : ''}</Badge>}
-                          {company.role_keywords && <Badge variant="outline" className="text-xs">Looking for: {company.role_keywords}</Badge>}
                         </div>
                       </div>
                     </div>

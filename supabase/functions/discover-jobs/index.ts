@@ -50,18 +50,45 @@ async function scrapeCareerPage(url: string, firecrawlKey: string): Promise<stri
   return '';
 }
 
-function buildListingPrompt(roleKeywords: string): string {
-  return `You are extracting job postings from a company's career page that match a specific role the user is looking for: "${roleKeywords}".
+interface JobPreferencesRow {
+  target_roles: string[];
+  experience_years: number | null;
+  employment_types: string[];
+  work_authorization: string;
+  locations: string[];
+}
 
+const WORK_AUTH_INSTRUCTIONS: Record<string, string> = {
+  us_citizen_gc: 'The candidate is a US Citizen / Green Card holder and cannot take roles that explicitly require a different, more specific clearance the candidate would not hold. If a posting mentions "no sponsorship" or "must be authorized to work without sponsorship," that is fine for this candidate — include it.',
+  need_sponsorship: 'The candidate WILL need future visa sponsorship. If a posting explicitly states "no sponsorship available," "must not require sponsorship," or similar, EXCLUDE it. If sponsorship isn\'t mentioned, include it normally.',
+  visa_no_sponsorship_needed: 'The candidate is on a valid visa and does not need any future sponsorship — treat this the same as no restriction.',
+  no_restriction: 'No work-authorization restriction to apply.',
+};
+
+function buildListingPrompt(prefs: JobPreferencesRow): string {
+  const rolesList = prefs.target_roles.map((r) => `"${r}"`).join(', ');
+  const parts: string[] = [
+    `You are extracting job postings from a company's career page that match this candidate's profile:`,
+    `- Target roles (match ANY of these, including close title variants and reasonable seniority adjustments): ${rolesList}`,
+  ];
+  if (prefs.experience_years != null) {
+    parts.push(`- Years of experience: ${prefs.experience_years}. Skip postings clearly mismatched on seniority (e.g. an Entry Level/New Grad posting for a candidate with 10+ years, or a Staff/Principal/Director posting for a candidate with 1 year), but don't be overly strict — when a posting's level isn't stated, include it.`);
+  }
+  if (prefs.employment_types.length > 0) {
+    parts.push(`- Employment type(s) wanted: ${prefs.employment_types.join(', ')}. If a posting's type is evident from its title or nearby text and doesn't match any of these, exclude it. If not evident, include it.`);
+  }
+  if (prefs.locations.length > 0) {
+    parts.push(`- Preferred location(s): ${prefs.locations.join(', ')}. If a posting's location is evident and clearly doesn't match any of these (and isn't remote, when remote is acceptable), exclude it. If location isn't evident from the page, include it.`);
+  }
+  parts.push(`- Work authorization: ${WORK_AUTH_INSTRUCTIONS[prefs.work_authorization] || WORK_AUTH_INSTRUCTIONS.no_restriction}`);
+  parts.push(`
 Return a JSON array where each item has:
 - title: the job title (string)
 - url: the absolute URL to that specific job posting, if present in the page content (string, empty string if not determinable)
 
-Rules:
-- Only include postings whose title or evident focus reasonably matches "${roleKeywords}" (same discipline/seniority family — be reasonably inclusive of close variants, e.g. "Software Engineer" also matches "Senior Software Engineer" or "Backend Software Engineer", but exclude clearly unrelated roles like Sales or Legal).
-- Do not include navigation links, category headers, or unrelated content.
-- If nothing on the page matches, return an empty array.
-Return ONLY a valid JSON array, no markdown or other formatting.`;
+Do not include navigation links, category headers, or unrelated content. If nothing on the page matches, return an empty array.
+Return ONLY a valid JSON array, no markdown or other formatting.`);
+  return parts.join('\n');
 }
 
 Deno.serve(async (req) => {
@@ -87,27 +114,36 @@ Deno.serve(async (req) => {
 
     let totalNewJobs = 0;
     const results: { company: string; newJobs: number; error?: string }[] = [];
+    const preferencesCache = new Map<string, JobPreferencesRow | null>();
 
     for (const company of companies ?? []) {
       try {
+        let prefs = preferencesCache.get(company.user_id);
+        if (prefs === undefined) {
+          const { data: prefsRow } = await admin
+            .from('job_preferences')
+            .select('target_roles, experience_years, employment_types, work_authorization, locations')
+            .eq('user_id', company.user_id)
+            .maybeSingle();
+          prefs = (prefsRow && prefsRow.target_roles?.length > 0) ? prefsRow as JobPreferencesRow : null;
+          preferencesCache.set(company.user_id, prefs);
+        }
+        if (!prefs) {
+          // No preferences set — skip rather than dump the entire career page,
+          // but still mark it scraped so it doesn't retry every cron cycle.
+          await admin.from('tracked_companies').update({ last_scraped_at: new Date().toISOString() }).eq('id', company.id);
+          results.push({ company: company.company_name, newJobs: 0, error: 'no job preferences set for this user' });
+          continue;
+        }
+
         const markdown = await scrapeCareerPage(company.career_page_url, FIRECRAWL_API_KEY);
         if (!markdown || markdown.trim().length < 50) {
           results.push({ company: company.company_name, newJobs: 0, error: 'scrape failed or empty' });
           continue;
         }
 
-        const roleKeywords = (company.role_keywords || '').trim();
-        if (!roleKeywords) {
-          // No role specified (e.g. a row added before this field existed) —
-          // skip rather than dump the entire career page, but still mark it
-          // scraped so it doesn't retry every cron cycle.
-          await admin.from('tracked_companies').update({ last_scraped_at: new Date().toISOString() }).eq('id', company.id);
-          results.push({ company: company.company_name, newJobs: 0, error: 'no role_keywords set — edit this company to add one' });
-          continue;
-        }
-
         const content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
-          { role: "system", content: buildListingPrompt(roleKeywords) },
+          { role: "system", content: buildListingPrompt(prefs) },
           { role: "user", content: markdown.substring(0, 50000) },
         ]);
 
