@@ -1,6 +1,6 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Building2, Plus, Trash2, Briefcase, ExternalLink, Clock, Loader2, Sparkles, Inbox, Settings2, Pencil, Wand2, ListPlus, Check, X as XIcon, Crown } from 'lucide-react';
+import { Building2, Plus, Trash2, Briefcase, ExternalLink, Clock, Loader2, Sparkles, Inbox, Settings2, Pencil, Wand2, ListPlus, Check, X as XIcon, UploadCloud, FileSpreadsheet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,11 @@ import { JobDescription } from '@/types/resume';
 import { mockJobDescription } from '@/data/mockData';
 import JobPreferencesDialog from './JobPreferencesDialog';
 import PricingDialog from './PricingDialog';
+import * as XLSX from 'xlsx';
+import * as pdfjsLib from 'pdfjs-dist';
+import mammoth from 'mammoth';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs`;
 
 const WORK_AUTH_LABELS: Record<string, string> = {
   us_citizen_gc: 'US Citizen / GC',
@@ -23,10 +28,79 @@ const WORK_AUTH_LABELS: Record<string, string> = {
 };
 
 const FREE_COMPANY_CAP = 5;
-const PREMIUM_COMPANY_CAP = 50;
+const PREMIUM_COMPANY_CAP = 100;
 
 type BulkRowStatus = 'pending' | 'resolving' | 'added' | 'failed';
-interface BulkRow { name: string; status: BulkRowStatus; detail?: string; }
+interface BulkRow { name: string; hintUrl?: string; status: BulkRowStatus; detail?: string; }
+
+function parseBulkLine(line: string): { name: string; hintUrl?: string } {
+  const parts = line.split(/,|\t/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    try {
+      return { name: parts[0], hintUrl: new URL(parts[1]).toString() };
+    } catch {
+      // Second part isn't a valid URL — treat the whole line as the name.
+    }
+  }
+  return { name: line.trim() };
+}
+
+async function extractSpreadsheetRows(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const wb = XLSX.read(buffer, { type: 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false });
+  return rows
+    .map((row, idx) => {
+      const cells = row.map((cell) => String(cell ?? '').trim()).filter(Boolean);
+      if (idx === 0 && cells[0] && /^(company|name|company name)$/i.test(cells[0])) return null;
+      return cells.length > 0 ? cells.slice(0, 2).join(', ') : null;
+    })
+    .filter((line): line is string => !!line)
+    .join('\n');
+}
+
+async function extractPdfLines(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const lines: string[] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const byY = new Map<number, string[]>();
+    content.items.forEach((item: any) => {
+      const y = Math.round(item.transform[5]);
+      if (!byY.has(y)) byY.set(y, []);
+      byY.get(y)!.push(item.str);
+    });
+    [...byY.keys()].sort((a, b) => b - a).forEach((y) => {
+      const line = byY.get(y)!.join(' ').trim();
+      if (line) lines.push(line);
+    });
+  }
+  return lines.join('\n');
+}
+
+async function readPlainText(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => resolve(String(e.target?.result || ''));
+    reader.onerror = () => resolve('');
+    reader.readAsText(file);
+  });
+}
+
+async function parseBulkFile(file: File): Promise<string> {
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') return extractSpreadsheetRows(file);
+  if (ext === 'docx' || ext === 'doc') {
+    const buffer = await file.arrayBuffer();
+    const result = await mammoth.extractRawText({ arrayBuffer: buffer });
+    return result.value.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+  }
+  if (ext === 'pdf') return extractPdfLines(file);
+  return readPlainText(file);
+}
 
 function timeAgo(iso: string | null): string {
   if (!iso) return 'Never scraped';
@@ -57,6 +131,9 @@ export default function CompanyWatchlist() {
   const [bulkText, setBulkText] = useState('');
   const [bulkRows, setBulkRows] = useState<BulkRow[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkFileParsing, setBulkFileParsing] = useState(false);
+  const [bulkDragOver, setBulkDragOver] = useState(false);
+  const bulkFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetchTrackedCompanies();
@@ -129,9 +206,36 @@ export default function CompanyWatchlist() {
     }
   };
 
+  const handleBulkFileUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    setBulkFileParsing(true);
+    try {
+      const parsed = await parseBulkFile(file);
+      if (!parsed.trim()) {
+        toast({ title: 'No company names found', description: 'Could not read anything usable from this file.', variant: 'destructive' });
+        return;
+      }
+      setBulkText((prev) => (prev.trim() ? `${prev.trim()}\n${parsed}` : parsed));
+      toast({ title: 'File parsed', description: 'Review the list below, then click "Resolve & Add All".' });
+    } catch (err: any) {
+      toast({ title: 'Could not read file', description: err.message || 'Try a different file, or paste the names directly.', variant: 'destructive' });
+    } finally {
+      setBulkFileParsing(false);
+    }
+  };
+
   const handleBulkAdd = async () => {
-    const names = [...new Set(bulkText.split('\n').map((l) => l.trim()).filter(Boolean))];
-    if (names.length === 0) return;
+    const seen = new Map<string, { name: string; hintUrl?: string }>();
+    for (const raw of bulkText.split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      const row = parseBulkLine(line);
+      const key = row.name.toLowerCase();
+      if (!seen.has(key)) seen.set(key, row);
+    }
+    const rows = [...seen.values()];
+    if (rows.length === 0) return;
     if (!hasPreferences) {
       setBulkOpen(false);
       setPreferencesOpen(true);
@@ -144,27 +248,31 @@ export default function CompanyWatchlist() {
       toast({ title: `You've hit your ${companyCap}-company limit`, description: isPremium ? undefined : 'Upgrade to track more companies.', variant: 'destructive' });
       return;
     }
-    const toProcess = names.slice(0, availableSlots);
-    setBulkRows(toProcess.map((name) => ({ name, status: 'pending' as BulkRowStatus })));
+    const toProcess = rows.slice(0, availableSlots);
+    setBulkRows(toProcess.map((r) => ({ name: r.name, hintUrl: r.hintUrl, status: 'pending' as BulkRowStatus })));
     setBulkRunning(true);
     for (let i = 0; i < toProcess.length; i++) {
-      const name = toProcess[i];
+      const row = toProcess[i];
       setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'resolving' } : r)));
       try {
-        const { data, error } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: name } });
-        if (error || !data?.resolved || !data.careerPageUrl) {
-          setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail: data?.reason || 'Could not resolve career page' } : r)));
-          continue;
+        let careerPageUrl = row.hintUrl;
+        if (!careerPageUrl) {
+          const { data, error } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
+          if (error || !data?.resolved || !data.careerPageUrl) {
+            setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail: data?.reason || 'Could not resolve career page' } : r)));
+            continue;
+          }
+          careerPageUrl = data.careerPageUrl;
         }
-        await addTrackedCompany(name, data.careerPageUrl);
-        setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'added', detail: data.careerPageUrl } : r)));
+        await addTrackedCompany(row.name, careerPageUrl);
+        setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'added', detail: careerPageUrl } : r)));
       } catch (err: any) {
         setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail: err.message || 'Failed' } : r)));
       }
     }
     setBulkRunning(false);
-    if (names.length > toProcess.length) {
-      toast({ title: `Only added ${toProcess.length} of ${names.length}`, description: `You'd exceed your ${companyCap}-company limit. Remove some or upgrade to add the rest.` });
+    if (rows.length > toProcess.length) {
+      toast({ title: `Only added ${toProcess.length} of ${rows.length}`, description: `You'd exceed your ${companyCap}-company limit. Remove some or upgrade to add the rest.` });
     }
   };
 
@@ -274,9 +382,35 @@ export default function CompanyWatchlist() {
           </>
         ) : (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Paste one company name per line — we'll automatically find and validate each career page.</p>
+            <p className="text-sm text-muted-foreground">
+              Upload a file or paste one company per line — optionally add a career URL after a comma (e.g. "Acme Inc., https://acme.com/careers") to skip auto-lookup for that one.
+            </p>
+
+            <div
+              onDragOver={(e) => { e.preventDefault(); setBulkDragOver(true); }}
+              onDragLeave={() => setBulkDragOver(false)}
+              onDrop={(e) => { e.preventDefault(); setBulkDragOver(false); handleBulkFileUpload(e.dataTransfer.files); }}
+              onClick={() => bulkFileRef.current?.click()}
+              className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-sm transition-colors ${
+                bulkDragOver ? 'border-primary bg-accent' : 'border-border hover:border-primary/50 hover:bg-accent/50'
+              } ${bulkFileParsing || bulkRunning ? 'pointer-events-none opacity-60' : ''}`}
+            >
+              {bulkFileParsing ? (
+                <><Loader2 className="h-4 w-4 animate-spin text-primary" /> Reading file...</>
+              ) : (
+                <><UploadCloud className="h-4 w-4 text-primary" /> Drop a file or click to upload — Excel, CSV, Word, PDF, or .txt</>
+              )}
+              <input
+                ref={bulkFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,.txt"
+                className="hidden"
+                onChange={(e) => { handleBulkFileUpload(e.target.files); e.target.value = ''; }}
+              />
+            </div>
+
             <Textarea
-              placeholder={'Acme Inc.\nExample Corp\nNorthwind Traders'}
+              placeholder={'Acme Inc.\nExample Corp, https://example.com/careers\nNorthwind Traders'}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               className="min-h-[120px]"
