@@ -5,16 +5,26 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { useApp } from '@/context/AppContext';
+import { useToast } from '@/hooks/use-toast';
 
 export default function MatchResults() {
   const { resumes, matchResults, selectedResumeId, selectResume, generateOptimizations, setView, isAiLoading } = useApp();
+  const { toast } = useToast();
 
   const handleOptimize = async (id: string) => {
     selectResume(id);
     setView('editor');
     // Small delay to ensure selectedResumeId is set
     setTimeout(async () => {
-      await generateOptimizations();
+      const result = await generateOptimizations();
+      if (!result.ok) {
+        toast({
+          title: 'Could not generate suggestions',
+          description: result.error || 'The AI service had trouble with this request. Try again.',
+          variant: 'destructive',
+        });
+        setView('matching');
+      }
     }, 50);
   };
 

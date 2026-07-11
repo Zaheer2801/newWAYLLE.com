@@ -47,6 +47,37 @@ export async function geminiComplete(apiKey: string, model: string, messages: Ch
   return parts.map((p: { text?: string }) => p.text ?? "").join("");
 }
 
+function extractJson(content: string): unknown {
+  const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const jsonStr = jsonMatch ? jsonMatch[1].trim() : content.trim();
+  return JSON.parse(jsonStr);
+}
+
+// Gemini occasionally returns a malformed/truncated response or a transient
+// 429/5xx — a single bad response otherwise means a hard failure for the
+// user (e.g. "resume extraction failed"). Retries the whole call, including
+// re-parsing, before giving up.
+export async function geminiCompleteJSON<T = unknown>(
+  apiKey: string,
+  model: string,
+  messages: ChatMessage[],
+  maxAttempts = 3
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const content = await geminiComplete(apiKey, model, messages);
+      return extractJson(content) as T;
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxAttempts) break;
+      const isRateLimited = err instanceof GeminiError && err.status === 429;
+      await new Promise((r) => setTimeout(r, isRateLimited ? 2500 : 600));
+    }
+  }
+  throw lastError;
+}
+
 export async function geminiStreamRaw(apiKey: string, model: string, messages: ChatMessage[]): Promise<Response> {
   const res = await fetch(`${GEMINI_BASE}/${model}:streamGenerateContent?alt=sse&key=${apiKey}`, {
     method: "POST",
