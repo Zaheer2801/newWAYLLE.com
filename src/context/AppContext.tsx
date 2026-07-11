@@ -23,7 +23,7 @@ interface AppContextType {
   selectResume: (id: string) => void;
   suggestions: Suggestion[];
   setSuggestions: (s: Suggestion[]) => void;
-  generateOptimizations: () => Promise<void>;
+  generateOptimizations: () => Promise<{ ok: boolean; error?: string }>;
   acceptSuggestion: (id: string) => void;
   rejectSuggestion: (id: string) => void;
   editSuggestion: (id: string, newText: string) => void;
@@ -205,9 +205,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const selectResume = useCallback((id: string) => setSelectedResumeId(id), []);
 
-  const generateOptimizations = useCallback(async () => {
+  const generateOptimizations = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     const resume = resumes.find((r) => r.id === selectedResumeId);
-    if (!resume || !currentJob) return;
+    if (!resume || !currentJob) return { ok: false, error: 'No resume or job selected.' };
     setIsAiLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('optimize-resume', {
@@ -216,13 +216,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (error || data?.error) {
         console.error('Optimize error:', data?.error || error);
         setSuggestions([]);
-        return;
+        return { ok: false, error: data?.error || error?.message || 'Failed to generate suggestions.' };
       }
       setSuggestions(data.suggestions || []);
       logActivity('optimization_run', { resumeId: selectedResumeId, jobTitle: currentJob.title });
-    } catch (err) {
+      return { ok: true };
+    } catch (err: any) {
       console.error('Optimize failed:', err);
       setSuggestions([]);
+      return { ok: false, error: err?.message || 'Failed to generate suggestions.' };
     } finally {
       setIsAiLoading(false);
     }

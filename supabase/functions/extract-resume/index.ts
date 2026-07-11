@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiComplete, GeminiError } from '../_shared/gemini.ts';
+import { geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -71,9 +71,9 @@ Deno.serve(async (req) => {
 Be thorough. Group skills into logical categories. Extract ALL bullet points from experience sections.
 Return ONLY valid JSON, no markdown or other formatting.`;
 
-    let content: string;
+    let parsed: any;
     try {
-      content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+      parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
         { role: "system", content: systemPrompt },
         { role: "user", content: text },
       ]);
@@ -86,16 +86,7 @@ Return ONLY valid JSON, no markdown or other formatting.`;
           });
         }
       }
-      throw err;
-    }
-
-    let parsed;
-    try {
-      const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-      const jsonStr = jsonMatch ? jsonMatch[1].trim() : content.trim();
-      parsed = JSON.parse(jsonStr);
-    } catch {
-      console.error("Failed to parse AI response:", content);
+      console.error("Failed to parse AI response after retries:", err);
       return new Response(
         JSON.stringify({ error: "Failed to parse resume. Please try again or paste as text." }),
         { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }
