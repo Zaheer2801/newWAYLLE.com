@@ -12,6 +12,7 @@ import { JobDescription, Resume, ResumeContent, CompanyProfile } from '@/types/r
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
+import { getFunctionErrorMessage } from '@/lib/functionError';
 import StickFigureAnimation from './StickFigureAnimation';
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
@@ -38,8 +39,8 @@ export default function JobIntake() {
     if (!companyUrl.trim()) return;
     setCompanyLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('extract-company-info', { body: { companyUrl } });
-      if (error || data?.error) throw new Error(data?.error || error?.message);
+      const { data, error, response } = await supabase.functions.invoke('extract-company-info', { body: { companyUrl } });
+      if (error || data?.error) throw new Error(data?.error || await getFunctionErrorMessage(error, response));
       setCompanyProfile(data as CompanyProfile);
       setParsed((prev) => (prev ? { ...prev, companyProfile: data as CompanyProfile } : prev));
       toast({ title: 'Company info extracted', description: `Found details for ${data.company_name || companyUrl}` });
@@ -153,9 +154,10 @@ export default function JobIntake() {
         setIsAiLoading(false);
         return;
       }
-      const { data, error } = await supabase.functions.invoke('extract-resume', { body: { text } });
+      const { data, error, response } = await supabase.functions.invoke('extract-resume', { body: { text } });
       if (error || data?.error) {
-        toast({ title: 'Extraction failed', description: data?.error || error?.message || 'Try again.', variant: 'destructive' });
+        const message = data?.error || await getFunctionErrorMessage(error, response);
+        toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
         setIsAiLoading(false);
         return;
       }

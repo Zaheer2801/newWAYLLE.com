@@ -14,6 +14,7 @@ import { JobDescription } from '@/types/resume';
 import { mockJobDescription } from '@/data/mockData';
 import JobPreferencesDialog from './JobPreferencesDialog';
 import PricingDialog from './PricingDialog';
+import { getFunctionErrorMessage } from '@/lib/functionError';
 import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
@@ -191,8 +192,8 @@ export default function CompanyWatchlist() {
     if (!companyName.trim()) return;
     setResolving(true);
     try {
-      const { data, error } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: companyName.trim() } });
-      if (error) throw error;
+      const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: companyName.trim() } });
+      if (error) throw new Error(await getFunctionErrorMessage(error, response));
       if (data?.resolved && data.careerPageUrl) {
         setCareerUrl(data.careerPageUrl);
         toast({ title: 'Found it', description: data.careerPageUrl });
@@ -257,9 +258,10 @@ export default function CompanyWatchlist() {
       try {
         let careerPageUrl = row.hintUrl;
         if (!careerPageUrl) {
-          const { data, error } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
+          const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
           if (error || !data?.resolved || !data.careerPageUrl) {
-            setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail: data?.reason || 'Could not resolve career page' } : r)));
+            const detail = data?.reason || (error ? await getFunctionErrorMessage(error, response) : 'Could not resolve career page');
+            setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail } : r)));
             continue;
           }
           careerPageUrl = data.careerPageUrl;

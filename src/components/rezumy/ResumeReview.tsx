@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
 import { ResumeContent, Experience, Education, SkillCategory, CustomSection } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
+import { getFunctionErrorMessage } from '@/lib/functionError';
 import { toast } from 'sonner';
 
 function SectionCard({ title, icon: Icon, children, defaultOpen = true }: {
@@ -277,10 +278,10 @@ export default function ResumeReview() {
                             onClick={async () => {
                               setRewritingBullet(bulletKey);
                               try {
-                                const { data, error } = await supabase.functions.invoke('rewrite-bullet', {
+                                const { data, error, response } = await supabase.functions.invoke('rewrite-bullet', {
                                   body: { bulletText: bullet }
                                 });
-                                if (error) throw error;
+                                if (error) throw new Error(await getFunctionErrorMessage(error, response));
                                 if (data?.rewritten) {
                                   updateBullet(expIdx, bulletIdx, data.rewritten);
                                   toast.success('Bullet rewritten with AI');

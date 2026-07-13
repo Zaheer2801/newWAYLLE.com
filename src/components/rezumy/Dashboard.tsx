@@ -12,6 +12,7 @@ import { useApp } from '@/context/AppContext';
 import { Resume } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { getFunctionErrorMessage } from '@/lib/functionError';
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
 
@@ -78,12 +79,13 @@ export default function Dashboard() {
         return;
       }
 
-      const { data, error } = await supabase.functions.invoke('extract-resume', {
+      const { data, error, response } = await supabase.functions.invoke('extract-resume', {
         body: { text },
       });
 
       if (error || data?.error) {
-        toast({ title: 'Extraction failed', description: data?.error || error?.message || 'Try again.', variant: 'destructive' });
+        const message = data?.error || await getFunctionErrorMessage(error, response);
+        toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
         setIsAiLoading(false);
         return;
       }
