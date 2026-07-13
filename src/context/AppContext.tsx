@@ -293,6 +293,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         company: currentJob.company,
         job_location: currentJob.location,
         job_url: currentJob.url || '',
+        position_type: currentJob.positionType || '',
+        hr_contact: currentJob.hrContact || '',
         score: currentScore,
         resume_content: resume.content,
         job_description: currentJob,

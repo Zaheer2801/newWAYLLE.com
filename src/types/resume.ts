@@ -57,6 +57,8 @@ export interface JobDescription {
   rawText: string;
   url?: string;
   companyProfile?: CompanyProfile;
+  positionType?: string;
+  hrContact?: string;
 }
 
 export interface MatchResult {

@@ -108,6 +108,8 @@ Deno.serve(async (req) => {
 - responsibilities: array of responsibility strings
 - skills: array of individual skill/technology keywords (e.g., "React", "Python", "AWS")
 - rawText: the original text (truncated to 2000 chars max)
+- positionType: one of "Full-time", "Part-time", "Contract", "Internship", "Freelance" if evident from the text, else empty string
+- hrContact: a named recruiter/HR contact's name, email, and/or phone if explicitly mentioned in the text (e.g. "Jane Doe, jane@acme.com"), else empty string. Do NOT invent a contact — only include this if it is literally present in the text.
 
 Be thorough in extracting skills - include programming languages, frameworks, tools, soft skills, and methodologies mentioned.
 Return ONLY valid JSON, no markdown or other formatting.`;

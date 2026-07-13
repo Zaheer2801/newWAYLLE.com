@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useApp } from '@/context/AppContext';
 import { mockJobDescription } from '@/data/mockData';
 import { JobDescription, Resume, ResumeContent, CompanyProfile } from '@/types/resume';
@@ -73,6 +74,8 @@ export default function JobIntake() {
         rawText: text,
         url: detectedUrl,
         companyProfile: companyProfile || undefined,
+        positionType: data.positionType || undefined,
+        hrContact: data.hrContact || undefined,
       };
       setParsed(job);
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
@@ -103,6 +106,8 @@ export default function JobIntake() {
         rawText: data.rawText || jobUrl,
         url: jobUrl.trim(),
         companyProfile: companyProfile || undefined,
+        positionType: data.positionType || undefined,
+        hrContact: data.hrContact || undefined,
       };
       setParsed(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });
@@ -332,6 +337,28 @@ export default function JobIntake() {
                 placeholder="https://careers.example.com/job/12345"
                 value={parsed.url || ''}
                 onChange={(e) => setParsed({ ...parsed, url: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <span className="text-sm font-medium text-muted-foreground">Position Type</span>
+              <Select value={parsed.positionType || ''} onValueChange={(v) => setParsed({ ...parsed, positionType: v })}>
+                <SelectTrigger className="mt-1"><SelectValue placeholder="Select type" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Full-time">Full-time</SelectItem>
+                  <SelectItem value="Part-time">Part-time</SelectItem>
+                  <SelectItem value="Contract">Contract</SelectItem>
+                  <SelectItem value="Internship">Internship</SelectItem>
+                  <SelectItem value="Freelance">Freelance</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <span className="text-sm font-medium text-muted-foreground">HR Contact</span>
+              <Input
+                placeholder="Name / Email / Phone"
+                value={parsed.hrContact || ''}
+                onChange={(e) => setParsed({ ...parsed, hrContact: e.target.value })}
                 className="mt-1"
               />
             </div>
