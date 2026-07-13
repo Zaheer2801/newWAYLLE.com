@@ -76,7 +76,7 @@ Return ONLY valid JSON, no markdown or other formatting.`;
       parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
         { role: "system", content: systemPrompt },
         { role: "user", content: text },
-      ]);
+      ], { fallbackModel: "gemini-2.5-flash" });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);

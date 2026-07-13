@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiComplete, GeminiError } from '../_shared/gemini.ts';
+import { geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -113,12 +113,12 @@ Deno.serve(async (req) => {
 
 Return ONLY valid JSON, no markdown or other formatting.`;
 
-    let content: string;
+    let parsed: { companyName?: string; mission?: string; culture?: string; products?: string };
     try {
-      content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+      parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
         { role: "system", content: systemPrompt },
         { role: "user", content: siteText },
-      ]);
+      ], { fallbackModel: "gemini-2.5-flash" });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);
@@ -126,16 +126,7 @@ Return ONLY valid JSON, no markdown or other formatting.`;
           return new Response(JSON.stringify({ error: "Rate limited. Please try again in a moment." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
       }
-      throw err;
-    }
-
-    let parsed: { companyName?: string; mission?: string; culture?: string; products?: string };
-    try {
-      const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-      const jsonStr = jsonMatch ? jsonMatch[1].trim() : content.trim();
-      parsed = JSON.parse(jsonStr);
-    } catch {
-      console.error("Failed to parse AI response:", content);
+      console.error("Failed to parse AI response after retries:", err);
       return new Response(JSON.stringify({ error: "Failed to extract company info. Try again." }), { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 

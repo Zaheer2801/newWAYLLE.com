@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiComplete } from '../_shared/gemini.ts';
+import { geminiCompleteJSON } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -142,19 +142,15 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        const content = await geminiComplete(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
-          { role: "system", content: buildListingPrompt(prefs) },
-          { role: "user", content: markdown.substring(0, 50000) },
-        ]);
-
         let listings: { title?: string; url?: string }[] = [];
         try {
-          const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-          const jsonStr = jsonMatch ? jsonMatch[1].trim() : content.trim();
-          const parsed = JSON.parse(jsonStr);
-          if (Array.isArray(parsed)) listings = parsed;
-        } catch {
-          console.error(`Failed to parse listings for ${company.company_name}:`, content);
+          const parsed = await geminiCompleteJSON<unknown>(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+            { role: "system", content: buildListingPrompt(prefs) },
+            { role: "user", content: markdown.substring(0, 50000) },
+          ], { fallbackModel: "gemini-2.5-flash" });
+          if (Array.isArray(parsed)) listings = parsed as { title?: string; url?: string }[];
+        } catch (err) {
+          console.error(`Failed to get listings for ${company.company_name}:`, err);
         }
 
         let newJobsForCompany = 0;
