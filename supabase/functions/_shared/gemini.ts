@@ -71,8 +71,12 @@ export async function geminiCompleteJSON<T = unknown>(
     } catch (err) {
       lastError = err;
       if (attempt === maxAttempts) break;
+      // Free-tier Gemini quota resets per-minute, not per-request — a short
+      // fixed delay does nothing if we're already at the ceiling for this
+      // window, so back off harder (and longer) specifically on 429s.
       const isRateLimited = err instanceof GeminiError && err.status === 429;
-      await new Promise((r) => setTimeout(r, isRateLimited ? 2500 : 600));
+      const delay = (isRateLimited ? 4000 : 500) * attempt;
+      await new Promise((r) => setTimeout(r, delay));
     }
   }
   throw lastError;
