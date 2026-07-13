@@ -54,14 +54,14 @@ function extractJson(content: string): unknown {
 }
 
 // Gemini occasionally returns a malformed/truncated response or a transient
-// 429/5xx — a single bad response otherwise means a hard failure for the
+// 429/503 — a single bad response otherwise means a hard failure for the
 // user (e.g. "resume extraction failed"). Retries the whole call, including
 // re-parsing, before giving up.
 export async function geminiCompleteJSON<T = unknown>(
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  maxAttempts = 3
+  maxAttempts = 4
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -71,11 +71,12 @@ export async function geminiCompleteJSON<T = unknown>(
     } catch (err) {
       lastError = err;
       if (attempt === maxAttempts) break;
-      // Free-tier Gemini quota resets per-minute, not per-request — a short
-      // fixed delay does nothing if we're already at the ceiling for this
-      // window, so back off harder (and longer) specifically on 429s.
-      const isRateLimited = err instanceof GeminiError && err.status === 429;
-      const delay = (isRateLimited ? 4000 : 500) * attempt;
+      const status = err instanceof GeminiError ? err.status : undefined;
+      // 429: free/lower-tier quota resets per-minute, not per-request — a
+      // short fixed delay does nothing if we're already at the ceiling.
+      // 503: "model overloaded" on Google's side, which is common and
+      // usually clears within a couple seconds, so a shorter wait suffices.
+      const delay = status === 429 ? 4000 * attempt : status === 503 ? 1500 * attempt : 500 * attempt;
       await new Promise((r) => setTimeout(r, delay));
     }
   }
