@@ -127,7 +127,7 @@ Deno.serve(async (req) => {
       if (existing) {
         await adminSupabase.from('subscriptions').update({
           plan: planId,
-          resume_limit: (existing.resumes_used || 0) + plan.resume_limit,
+          resume_limit: (existing.resume_limit || 0) + plan.resume_limit,
           amount_paid: plan.amount,
           currency: 'USD',
           status: 'active',
