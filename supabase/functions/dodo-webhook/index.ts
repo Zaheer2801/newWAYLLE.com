@@ -124,10 +124,13 @@ Deno.serve(async (req) => {
         .eq('user_id', userId)
         .single()
 
+      const previousLimit = existing?.resume_limit || 0
+      const newLimit = previousLimit + plan.resume_limit
+
       if (existing) {
         await adminSupabase.from('subscriptions').update({
           plan: planId,
-          resume_limit: (existing.resume_limit || 0) + plan.resume_limit,
+          resume_limit: newLimit,
           amount_paid: plan.amount,
           currency: 'USD',
           status: 'active',
@@ -137,7 +140,7 @@ Deno.serve(async (req) => {
         await adminSupabase.from('subscriptions').insert({
           user_id: userId,
           plan: planId,
-          resume_limit: plan.resume_limit,
+          resume_limit: newLimit,
           resumes_used: 0,
           amount_paid: plan.amount,
           currency: 'USD',
@@ -145,6 +148,16 @@ Deno.serve(async (req) => {
           razorpay_payment_id: paymentId,
         })
       }
+
+      await adminSupabase.from('subscription_credit_log').insert({
+        user_id: userId,
+        source: 'dodo_webhook',
+        event_id: eventId,
+        plan_id: planId,
+        previous_limit: previousLimit,
+        new_limit: newLimit,
+        amount_paid: plan.amount,
+      })
 
       console.log(`Subscription updated for user ${userId}, plan ${planId}`)
     }
