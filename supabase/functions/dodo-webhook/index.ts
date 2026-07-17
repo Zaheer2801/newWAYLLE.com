@@ -117,37 +117,22 @@ Deno.serve(async (req) => {
         return new Response(JSON.stringify({ error: 'Invalid plan' }), { status: 400, headers: corsHeaders })
       }
 
-      // Check existing subscription
-      const { data: existing } = await adminSupabase
-        .from('subscriptions')
-        .select('*')
-        .eq('user_id', userId)
-        .single()
-
-      const previousLimit = existing?.resume_limit || 0
-      const newLimit = previousLimit + plan.resume_limit
-
-      if (existing) {
-        await adminSupabase.from('subscriptions').update({
-          plan: planId,
-          resume_limit: newLimit,
-          amount_paid: plan.amount,
-          currency: 'USD',
-          status: 'active',
-          razorpay_payment_id: paymentId, // reusing column for dodo payment id
-        }).eq('user_id', userId)
-      } else {
-        await adminSupabase.from('subscriptions').insert({
-          user_id: userId,
-          plan: planId,
-          resume_limit: newLimit,
-          resumes_used: 0,
-          amount_paid: plan.amount,
-          currency: 'USD',
-          status: 'active',
-          razorpay_payment_id: paymentId,
-        })
+      // Atomic upsert: a single SQL statement adds plan.resume_limit to
+      // whatever resume_limit currently is, under Postgres's own row lock —
+      // safe even if two purchases for this user are processed concurrently,
+      // unlike a separate read-then-write from application code.
+      const { data: grantResult, error: grantError } = await adminSupabase.rpc('grant_resume_credits', {
+        p_user_id: userId,
+        p_plan: planId,
+        p_increment: plan.resume_limit,
+        p_amount: plan.amount,
+        p_payment_id: paymentId,
+      })
+      if (grantError) {
+        console.error('Failed to grant resume credits:', grantError)
+        return new Response(JSON.stringify({ error: 'Failed to update subscription' }), { status: 500, headers: corsHeaders })
       }
+      const { previous_limit: previousLimit, new_limit: newLimit } = grantResult[0]
 
       await adminSupabase.from('subscription_credit_log').insert({
         user_id: userId,
