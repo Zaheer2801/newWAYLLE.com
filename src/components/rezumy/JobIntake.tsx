@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2 } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -18,15 +18,18 @@ import StickFigureAnimation from './StickFigureAnimation';
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
 
+import JobEligibilityModal from './JobEligibilityModal';
+import { CandidateProfile } from '@/types/resume';
+
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs`;
 
 type ResumeSource = 'choose' | 'history' | 'upload';
 
 export default function JobIntake() {
-  const { setCurrentJob, runMatching, setView, resumes, addResume, setIsAiLoading, isAiLoading, setPendingResume } = useApp();
+  const { setCurrentJob, currentJob, runMatching, setView, resumes, addResume, setIsAiLoading, isAiLoading, setPendingResume, session, clearCurrentJob, setSuggestions } = useApp();
   const [jobUrl, setJobUrl] = useState('');
   const [jobText, setJobText] = useState('');
-  const [parsed, setParsed] = useState<JobDescription | null>(null);
+  const [parsed, setParsed] = useState<JobDescription | null>(currentJob || null);
   const [loading, setLoading] = useState(false);
   const [resumeSource, setResumeSource] = useState<ResumeSource>('choose');
   const [dragOver, setDragOver] = useState(false);
@@ -35,6 +38,55 @@ export default function JobIntake() {
   const [companyUrl, setCompanyUrl] = useState('');
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
   const [companyLoading, setCompanyLoading] = useState(false);
+  const [eligibilityModalOpen, setEligibilityModalOpen] = useState(false);
+  const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
+
+  const updateParsedJob = (job: JobDescription) => {
+    setParsed(job);
+    setCurrentJob(job);
+    sessionStorage.setItem('active_job_intake', JSON.stringify(job));
+  };
+
+  const clearActiveJob = () => {
+    setParsed(null);
+    clearCurrentJob();
+    setJobText('');
+    setJobUrl('');
+    toast({ title: 'Ready for new job', description: 'Cleared previous job details.' });
+  };
+
+  // Restore active job from AppContext or sessionStorage on mount
+  useEffect(() => {
+    if (currentJob) {
+      setParsed(currentJob);
+    } else {
+      const stored = sessionStorage.getItem('active_job_intake');
+      if (stored) {
+        try {
+          const parsedJob = JSON.parse(stored);
+          setParsed(parsedJob);
+          setCurrentJob(parsedJob);
+        } catch (e) {}
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const userId = session?.user?.id || 'guest';
+    const saved = localStorage.getItem(`candidate_profile_${userId}`);
+    if (saved) {
+      try {
+        setCandidateProfile(JSON.parse(saved));
+      } catch (e) {}
+    }
+  }, [session]);
+
+  // Auto-select history if candidate already has resumes stored
+  useEffect(() => {
+    if (resumes.length > 0 && resumeSource === 'choose') {
+      setResumeSource('history');
+    }
+  }, [resumes, resumeSource]);
 
   const extractCompanyInfo = async () => {
     if (!companyUrl.trim()) return;
@@ -77,7 +129,7 @@ export default function JobIntake() {
         positionType: data.positionType || undefined,
         hrContact: data.hrContact || undefined,
       };
-      setParsed(job);
+      updateParsedJob(job);
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
       logActivity('job_parsed', { jobTitle: job.title, company: job.company });
     } catch (err) {
@@ -89,11 +141,12 @@ export default function JobIntake() {
     }
   };
 
-  const extractFromUrl = async () => {
-    if (!jobUrl.trim()) return;
+  const extractFromUrl = async (targetUrl?: string) => {
+    const urlToUse = (targetUrl || jobUrl).trim();
+    if (!urlToUse) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('extract-job', { body: { url: jobUrl } });
+      const { data, error } = await supabase.functions.invoke('extract-job', { body: { url: urlToUse } });
       if (error) throw error;
       const job: JobDescription = {
         id: `job-${Date.now()}`,
@@ -109,7 +162,7 @@ export default function JobIntake() {
         positionType: data.positionType || undefined,
         hrContact: data.hrContact || undefined,
       };
-      setParsed(job);
+      updateParsedJob(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });
       logActivity('job_parsed', { jobTitle: job.title, company: job.company, url: jobUrl });
     } catch (err) {
@@ -188,202 +241,229 @@ export default function JobIntake() {
 
   const handleContinue = () => {
     if (!parsed) return;
+
+    if (resumes.length === 0) {
+      setResumeSource('upload');
+      toast({
+        title: 'Upload a Resume First 📄',
+        description: 'Please upload a resume in Step 1 so we can match and score it against this job.',
+        variant: 'destructive',
+      });
+      fileRef.current?.click();
+      return;
+    }
+
+    // Always check candidate preference & eligibility before creating resume
+    setEligibilityModalOpen(true);
+  };
+
+  const proceedWithMatching = () => {
+    if (!parsed) return;
+    setEligibilityModalOpen(false);
     setCurrentJob(parsed);
     runMatching(parsed);
     setView('matching');
   };
 
   const loadSample = () => {
-    setParsed(mockJobDescription);
+    updateParsedJob(mockJobDescription);
     toast({ title: 'Sample loaded', description: 'Pre-filled with a Senior Software Engineer role.' });
+  };
+
+  const handleSmartSubmit = () => {
+    const input = (jobText || jobUrl).trim();
+    if (!input) return;
+    setSuggestions([]);
+    if (input.startsWith('http://') || input.startsWith('https://')) {
+      setJobUrl(input);
+      extractFromUrl(input);
+    } else {
+      extractFromText(input);
+    }
   };
 
   const hasHistoryResumes = resumes.length > 0;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
-      <div>
-        <h2 className="text-2xl font-bold text-foreground">Optimize for a Job</h2>
-        <p className="text-muted-foreground">Enter a job description, choose your resumes, and we'll find the best match.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-foreground">Optimize for a Job</h2>
+          <p className="text-muted-foreground text-sm">Paste a job link or description below to evaluate candidate fit and tailor your resume.</p>
+        </div>
+        {parsed && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={clearActiveJob}
+            className="gap-1.5 text-xs border-destructive/30 text-destructive hover:bg-destructive/10 shrink-0 self-start sm:self-auto"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Start New Job Optimization
+          </Button>
+        )}
       </div>
 
-      {/* Step 1: Resume Source Selection */}
-      <Card className="p-6 space-y-4">
-        <h3 className="text-lg font-semibold text-foreground">Step 1: Choose Resume Source</h3>
-        <p className="text-sm text-muted-foreground">Where should we pick resumes to match against this job?</p>
-        
-        <div className="grid gap-3 sm:grid-cols-2">
-          <button
-            onClick={() => setResumeSource('history')}
-            className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition-all ${
-              resumeSource === 'history' ? 'border-primary bg-accent' : 'border-border hover:border-primary/50'
-            } ${!hasHistoryResumes ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-            disabled={!hasHistoryResumes}
-          >
-            <Database className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-            <div>
-              <p className="font-medium text-foreground">Match from saved resumes</p>
-              <p className="text-xs text-muted-foreground">
-                {hasHistoryResumes
-                  ? `Use your ${resumes.length} stored resume${resumes.length !== 1 ? 's' : ''} from previous sessions`
-                  : 'No resumes found — upload one first'}
-              </p>
-              {resumeSource === 'history' && <CheckCircle className="mt-2 h-4 w-4 text-primary" />}
-            </div>
-          </button>
-
-          <button
-            onClick={() => setResumeSource('upload')}
-            className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition-all cursor-pointer ${
-              resumeSource === 'upload' ? 'border-primary bg-accent' : 'border-border hover:border-primary/50'
-            }`}
-          >
-            <Upload className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-            <div>
-              <p className="font-medium text-foreground">Upload a new resume</p>
-              <p className="text-xs text-muted-foreground">Upload a fresh PDF or DOCX to match against</p>
-              {resumeSource === 'upload' && <CheckCircle className="mt-2 h-4 w-4 text-primary" />}
-            </div>
-          </button>
+      {/* Step 1: Resume Source & Upload (Clean Minimal Banner) */}
+      <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-border bg-card">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+            <Database className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-foreground">
+              {hasHistoryResumes ? `Master Resume Selected (${resumes.length} stored)` : 'No Resumes Stored'}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {hasHistoryResumes
+                ? `Will match against your stored resume (${resumes[0]?.filename})`
+                : 'Upload your master resume (PDF or DOCX) to get started'}
+            </p>
+          </div>
         </div>
 
-        {/* Upload zone when upload is selected */}
-        {resumeSource === 'upload' && (
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUpload(e.dataTransfer.files); }}
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => fileRef.current?.click()}
-            className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 transition-colors ${
-              dragOver ? 'border-primary bg-accent' : 'border-border hover:border-primary/50 hover:bg-accent/50'
-            } ${isAiLoading ? 'pointer-events-none opacity-60' : ''}`}
+            className="text-xs gap-1.5 border-border"
           >
-            {isAiLoading ? (
-              <>
-                <Loader2 className="h-8 w-8 text-primary animate-spin" />
-                <p className="text-sm text-muted-foreground">Extracting resume...</p>
-                <StickFigureAnimation />
-              </>
-            ) : (
-              <>
-                <Upload className="h-8 w-8 text-primary" />
-                <p className="text-sm text-muted-foreground">Drag & drop or click — PDF, DOCX</p>
-              </>
-            )}
-            <input ref={fileRef} type="file" accept=".pdf,.docx,.doc,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files)} />
-          </div>
-        )}
+            <Upload className="h-3.5 w-3.5" /> Upload New Resume
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pdf,.docx,.doc,.txt"
+            className="hidden"
+            onChange={(e) => handleUpload(e.target.files)}
+          />
+        </div>
       </Card>
 
-      {/* Step 2: Job Description */}
-      <Card className="p-6 space-y-4">
-        <h3 className="text-lg font-semibold text-foreground">Step 2: Enter Job Description</h3>
+      {/* Step 2: Enter Job Link or Description (Smart Input) */}
+      <Card className="p-6 space-y-4 border-border">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" /> Target Job Description or URL
+          </h3>
+          <Button variant="ghost" size="sm" onClick={loadSample} className="text-xs text-muted-foreground hover:text-foreground">
+            Load Sample Job
+          </Button>
+        </div>
 
-        <div className="space-y-2 rounded-xl border border-border bg-accent/30 p-4">
-          <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <Building2 className="h-4 w-4 text-primary" /> Company website (optional)
-          </label>
-          <p className="text-xs text-muted-foreground">Add the company's site so your cover letter references their real mission, culture, and products.</p>
-          <div className="flex gap-2">
-            <Input placeholder="https://company.com" value={companyUrl} onChange={(e) => setCompanyUrl(e.target.value)} className="h-9" />
-            <Button size="sm" variant="outline" onClick={extractCompanyInfo} disabled={!companyUrl.trim() || companyLoading} className="gap-1 shrink-0">
-              {companyLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />} Extract
+        <Textarea
+          placeholder="Paste job posting URL (https://...) or raw job description text here..."
+          value={jobText || jobUrl}
+          onChange={(e) => {
+            const val = e.target.value;
+            setJobText(val);
+            setJobUrl(val);
+          }}
+          className="min-h-[160px] text-sm"
+        />
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+          <Button
+            onClick={handleSmartSubmit}
+            disabled={!(jobText || jobUrl).trim() || loading}
+            className="w-full sm:w-auto gap-2 text-xs font-semibold"
+          >
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-amber-400" />}
+            Extract & Process Job
+          </Button>
+
+          {/* Optional Details Collapsible */}
+          <details className="text-xs text-muted-foreground cursor-pointer group">
+            <summary className="hover:text-foreground select-none flex items-center gap-1">
+              <span>+ Optional Company Site & HR Info</span>
+            </summary>
+            <div className="pt-3 space-y-3 max-w-md cursor-default">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="https://company.com"
+                  value={companyUrl}
+                  onChange={(e) => setCompanyUrl(e.target.value)}
+                  className="h-8 text-xs"
+                />
+                <Button size="sm" variant="outline" onClick={extractCompanyInfo} disabled={!companyUrl.trim() || companyLoading} className="h-8 text-xs">
+                  Extract Company
+                </Button>
+              </div>
+              {companyProfile && (
+                <p className="text-[11px] text-emerald-600 font-medium">✅ Saved company profile for cover letter</p>
+              )}
+            </div>
+          </details>
+        </div>
+      </Card>
+
+      {/* Step 3: Extracted Job Summary & Action */}
+      {parsed && (
+        <Card className="p-6 space-y-4 border-primary/30 bg-primary/5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <Badge variant="outline" className="text-[10px] uppercase tracking-wider mb-1">Extracted Job</Badge>
+              <h3 className="text-lg font-bold text-foreground">{parsed.title}</h3>
+              <p className="text-xs text-muted-foreground">{parsed.company} • {parsed.location}</p>
+            </div>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={clearActiveJob}
+              className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10 gap-1 shrink-0"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Clear Job
             </Button>
           </div>
-          {companyProfile && (
-            <div className="flex items-center gap-1.5 text-xs text-emerald-600">
-              <CheckCircle className="h-3.5 w-3.5" /> {companyProfile.company_name || 'Company'} info ready — will be used in your cover letter
-            </div>
-          )}
-        </div>
 
-        <Tabs defaultValue="paste">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="paste" className="gap-2"><FileText className="h-4 w-4" /> Paste Description</TabsTrigger>
-            <TabsTrigger value="url" className="gap-2"><Link className="h-4 w-4" /> Import from URL</TabsTrigger>
-          </TabsList>
-          <TabsContent value="paste" className="mt-4 space-y-4">
-            <Textarea placeholder="Paste the job description here..." value={jobText} onChange={(e) => setJobText(e.target.value)} className="min-h-[200px]" />
-            <div className="flex gap-2">
-              <Button onClick={() => extractFromText(jobText)} disabled={!jobText.trim() || loading} className="gap-2">
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Extract Details
-              </Button>
-              <Button variant="outline" onClick={loadSample}>Load Sample</Button>
-            </div>
-          </TabsContent>
-          <TabsContent value="url" className="mt-4 space-y-4">
-            <Input placeholder="https://careers.example.com/job/12345" value={jobUrl} onChange={(e) => setJobUrl(e.target.value)} />
-            <div className="flex gap-2">
-              <Button onClick={extractFromUrl} disabled={!jobUrl.trim() || loading} className="gap-2">
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Extract from URL
-              </Button>
-              <Button variant="outline" onClick={loadSample}>Load Sample</Button>
-            </div>
-          </TabsContent>
-        </Tabs>
-      </Card>
-
-      {/* Parsed job details */}
-      {parsed && (
-        <Card className="space-y-4 p-6">
-          <h3 className="text-lg font-semibold text-foreground">Extracted Job Details</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div><span className="text-sm font-medium text-muted-foreground">Job Title</span><p className="font-medium">{parsed.title}</p></div>
-            <div><span className="text-sm font-medium text-muted-foreground">Company</span><p className="font-medium">{parsed.company}</p></div>
-            <div><span className="text-sm font-medium text-muted-foreground">Location</span><p className="font-medium">{parsed.location}</p></div>
-            <div className="sm:col-span-2">
-              <span className="text-sm font-medium text-muted-foreground">Job URL</span>
-              <Input
-                placeholder="https://careers.example.com/job/12345"
-                value={parsed.url || ''}
-                onChange={(e) => setParsed({ ...parsed, url: e.target.value })}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <span className="text-sm font-medium text-muted-foreground">Position Type</span>
-              <Select value={parsed.positionType || ''} onValueChange={(v) => setParsed({ ...parsed, positionType: v })}>
-                <SelectTrigger className="mt-1"><SelectValue placeholder="Select type" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Full-time">Full-time</SelectItem>
-                  <SelectItem value="Part-time">Part-time</SelectItem>
-                  <SelectItem value="Contract">Contract</SelectItem>
-                  <SelectItem value="Internship">Internship</SelectItem>
-                  <SelectItem value="Freelance">Freelance</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <span className="text-sm font-medium text-muted-foreground">HR Contact</span>
-              <Input
-                placeholder="Name / Email / Phone"
-                value={parsed.hrContact || ''}
-                onChange={(e) => setParsed({ ...parsed, hrContact: e.target.value })}
-                className="mt-1"
-              />
-            </div>
-          </div>
-          <div>
-            <span className="text-sm font-medium text-muted-foreground">Key Requirements</span>
-            <ul className="mt-1 list-inside list-disc text-sm text-foreground">
-              {parsed.requirements.map((r, i) => <li key={i}>{r}</li>)}
+          <div className="space-y-2 text-xs">
+            <p className="font-semibold text-foreground">Key Requirements:</p>
+            <ul className="list-disc list-inside text-muted-foreground space-y-1">
+              {(parsed.requirements || []).slice(0, 4).map((req, i) => (
+                <li key={i}>{req}</li>
+              ))}
             </ul>
           </div>
-          <div>
-            <span className="text-sm font-medium text-muted-foreground">Required Skills</span>
-            <div className="mt-1 flex flex-wrap gap-2">
-              {parsed.skills.map((s) => <Badge key={s} variant="secondary">{s}</Badge>)}
-            </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(parsed.skills || []).slice(0, 8).map((skill) => (
+              <Badge key={skill} variant="secondary" className="text-[10px]">{skill}</Badge>
+            ))}
           </div>
-          <Button
-            onClick={handleContinue}
-            disabled={resumeSource === 'choose' || (resumeSource === 'history' && resumes.length === 0)}
-            className="gap-2 w-full sm:w-auto"
-          >
-            Match & Score Resumes <ArrowRight className="h-4 w-4" />
-          </Button>
+
+          <div className="pt-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={clearActiveJob}
+              className="text-xs text-muted-foreground hover:text-destructive gap-1 w-full sm:w-auto"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Start New Job Optimization
+            </Button>
+
+            <Button
+              onClick={handleContinue}
+              disabled={!parsed || loading}
+              className="gap-2 w-full sm:w-auto text-xs font-semibold"
+            >
+              Match & Score Resumes <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
         </Card>
       )}
+
+      <JobEligibilityModal
+        open={eligibilityModalOpen}
+        onOpenChange={setEligibilityModalOpen}
+        job={parsed}
+        candidateProfile={candidateProfile}
+        onProceed={proceedWithMatching}
+        onReviewProfile={() => {
+          setEligibilityModalOpen(false);
+          setView('candidate-profile');
+        }}
+      />
     </div>
   );
 }

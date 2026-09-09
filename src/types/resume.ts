@@ -96,7 +96,23 @@ export interface TailoredResumeRecord {
   created_at: string;
 }
 
-export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin' | 'watchlist' | 'pipeline';
+export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin' | 'watchlist' | 'pipeline' | 'candidate-profile';
+
+export interface CandidateProfile {
+  full_name: string;
+  email: string;
+  phone: string;
+  avatar_url?: string;
+  linkedin_url: string;
+  github_url: string;
+  portfolio_url: string;
+  visa_status: string;
+  sponsorship_required: boolean;
+  years_of_experience: number;
+  current_location: string;
+  target_job_title: string;
+  bio: string;
+}
 
 export interface TrackedCompany {
   id: string;

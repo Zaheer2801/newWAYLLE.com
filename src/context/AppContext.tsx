@@ -23,7 +23,8 @@ interface AppContextType {
   selectResume: (id: string) => void;
   suggestions: Suggestion[];
   setSuggestions: (s: Suggestion[]) => void;
-  generateOptimizations: () => Promise<{ ok: boolean; error?: string }>;
+  generateOptimizations: (resumeIdOverride?: string) => Promise<{ ok: boolean; error?: string }>;
+  clearCurrentJob: () => void;
   acceptSuggestion: (id: string) => void;
   rejectSuggestion: (id: string) => void;
   editSuggestion: (id: string, newText: string) => void;
@@ -205,8 +206,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const selectResume = useCallback((id: string) => setSelectedResumeId(id), []);
 
-  const generateOptimizations = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
-    const resume = resumes.find((r) => r.id === selectedResumeId);
+  const clearCurrentJob = useCallback(() => {
+    setCurrentJob(null);
+    setSuggestions([]);
+    setMatchResults([]);
+    sessionStorage.removeItem('active_job_intake');
+  }, []);
+
+  const generateOptimizations = useCallback(async (resumeIdOverride?: string): Promise<{ ok: boolean; error?: string }> => {
+    const targetResumeId = resumeIdOverride || selectedResumeId;
+    const resume = resumes.find((r) => r.id === targetResumeId);
     if (!resume || !currentJob) return { ok: false, error: 'No resume or job selected.' };
     setIsAiLoading(true);
     try {
@@ -219,7 +228,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: data?.error || error?.message || 'Failed to generate suggestions.' };
       }
       setSuggestions(data.suggestions || []);
-      logActivity('optimization_run', { resumeId: selectedResumeId, jobTitle: currentJob.title });
+      logActivity('optimization_run', { resumeId: targetResumeId, jobTitle: currentJob.title });
       return { ok: true };
     } catch (err: any) {
       console.error('Optimize failed:', err);
@@ -268,10 +277,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!session) return;
     setHistoryLoading(true);
     try {
-      const { data, error } = await (supabase as any).from('tailored_resumes')
-        .select('*')
-        .order('tailored_date', { ascending: false });
-      if (!error && data) setHistoryRecords(data);
+      let allRecords: any[] = [];
+      let page = 0;
+      const pageSize = 1000;
+      let hasMore = true;
+
+      while (hasMore) {
+        const { data, error } = await (supabase as any)
+          .from('tailored_resumes')
+          .select('*')
+          .order('tailored_date', { ascending: false })
+          .range(page * pageSize, (page + 1) * pageSize - 1);
+
+        if (error || !data || data.length === 0) {
+          hasMore = false;
+        } else {
+          allRecords = [...allRecords, ...data];
+          if (data.length < pageSize) {
+            hasMore = false;
+          } else {
+            page++;
+          }
+        }
+      }
+      setHistoryRecords(allRecords);
     } catch (err) {
       console.error('Failed to fetch history:', err);
     } finally {
@@ -454,7 +483,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider
       value={{
         session, sessionLoading, view, setView, resumes, addResume, deleteResume, renameResume, updateResumeContent,
-        currentJob, setCurrentJob, matchResults, runMatching,
+        currentJob, setCurrentJob, clearCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,
         generateOptimizations, acceptSuggestion, rejectSuggestion, editSuggestion,
         acceptAll, resetSuggestions, getSelectedResume, currentScore,
