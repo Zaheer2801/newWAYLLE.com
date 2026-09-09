@@ -2,11 +2,9 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Check, Crown, Sparkles, Loader2, Tag } from 'lucide-react';
+import { Check, Crown, Sparkles, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { useApp } from '@/context/AppContext';
 
 interface PricingDialogProps {
   open: boolean;
@@ -43,11 +41,7 @@ const plans = [
 
 export default function PricingDialog({ open, onOpenChange, onSuccess }: PricingDialogProps) {
   const [loading, setLoading] = useState<string | null>(null);
-  const [promoCode, setPromoCode] = useState('');
-  const [promoApplied, setPromoApplied] = useState(false);
-  const [applyingPromo, setApplyingPromo] = useState(false);
   const { toast } = useToast();
-  const { setView, session } = useApp();
 
   const handlePurchase = async (planId: string) => {
     setLoading(planId);
@@ -91,53 +85,6 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
             You've used all your free resumes. Choose a plan to continue tailoring resumes.
           </DialogDescription>
         </DialogHeader>
-
-        {/* Promo Code */}
-        <div className="flex items-center gap-2 pt-2">
-          <Tag className="h-4 w-4 text-muted-foreground shrink-0" />
-          <Input
-            placeholder="Enter promo code"
-            value={promoCode}
-            onChange={(e) => { setPromoCode(e.target.value); setPromoApplied(false); }}
-            className="flex-1"
-            maxLength={20}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!promoCode.trim() || applyingPromo}
-            onClick={async () => {
-              if (!session) { toast({ title: 'Please sign in first', variant: 'destructive' }); return; }
-              setApplyingPromo(true);
-              try {
-                const { data, error } = await supabase.functions.invoke('redeem-promo-code', {
-                  body: { code: promoCode.trim() },
-                });
-
-                if (error || data?.error) {
-                  toast({ title: data?.error || 'Failed to apply promo code', variant: 'destructive' });
-                  return;
-                }
-
-                toast({ title: `Promo applied! +${data.resumes_added} resumes added.` });
-                onOpenChange(false);
-                onSuccess();
-                setView('dashboard');
-              } catch (err) {
-                toast({ title: 'Failed to apply promo code', variant: 'destructive' });
-              } finally {
-                setApplyingPromo(false);
-              }
-            }}
-          >
-            {applyingPromo ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
-          </Button>
-        </div>
-        {promoApplied && (
-          <p className="text-xs text-emerald-500 flex items-center gap-1 ml-6">
-            <Check className="h-3 w-3" /> Code "{promoCode}" will be verified during payment
-          </p>
-        )}
 
         <div className="grid gap-4 sm:grid-cols-3 pt-4">
           {plans.map((plan) => (

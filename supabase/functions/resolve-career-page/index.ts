@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiComplete } from '../_shared/gemini.ts';
+import { geminiCompleteWithFallback } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,13 +63,13 @@ async function scrapeForValidation(url: string, firecrawlKey: string): Promise<s
 async function looksLikeCareerPage(markdown: string, geminiKey: string): Promise<boolean> {
   if (!markdown || markdown.trim().length < 100) return false;
   try {
-    const content = await geminiComplete(geminiKey, "gemini-2.5-flash-lite", [
+    const content = await geminiCompleteWithFallback(geminiKey, "gemini-2.5-flash-lite", [
       {
         role: "system",
         content: `You are checking whether a scraped web page is a company careers/jobs listing page (i.e. it lists one or more actual open job postings with titles, or is clearly the entry point to a job board). Reply with ONLY the single word "yes" or "no".`,
       },
       { role: "user", content: markdown.substring(0, 8000) },
-    ]);
+    ], { fallbackModel: "gemini-2.5-flash" });
     return content.trim().toLowerCase().startsWith('yes');
   } catch (err) {
     console.error('Validation classification error:', err);

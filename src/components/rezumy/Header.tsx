@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon, Crown, Shield, Building2, Kanban } from 'lucide-react';
+import { ArrowLeft, LogOut, LayoutDashboard, Sun, Moon, Crown, Shield, Building2, Kanban, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/components/ThemeProvider';
@@ -8,6 +8,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 const viewLabels: Record<string, string> = {
   dashboard: 'Resume Library',
+  'candidate-profile': 'Candidate Profile',
   'resume-review': 'Resume Review',
   'job-intake': 'Job Details',
   matching: 'Resume Matching',
@@ -42,7 +43,7 @@ export default function Header() {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {showBack && (
             <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8 sm:h-9 sm:w-9" onClick={() => {
-              const back: Record<string, string> = { dashboard: 'home', 'resume-review': 'dashboard', 'job-intake': 'dashboard', matching: 'job-intake', editor: 'matching', preview: 'editor', history: 'dashboard', admin: 'dashboard', watchlist: 'dashboard', pipeline: 'dashboard' };
+              const back: Record<string, string> = { dashboard: 'home', 'candidate-profile': 'dashboard', 'resume-review': 'dashboard', 'job-intake': 'dashboard', matching: 'job-intake', editor: 'matching', preview: 'editor', history: 'dashboard', admin: 'dashboard', watchlist: 'dashboard', pipeline: 'dashboard' };
               setView((back[view] || 'home') as any);
             }}>
               <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -55,8 +56,12 @@ export default function Header() {
             <span className="text-lg sm:text-xl font-bold tracking-tight text-foreground">ProudCV</span>
           </div>
         </div>
-        <div className="flex items-center gap-1 sm:gap-2">
-          {view !== 'home' && view !== 'dashboard' && <span className="text-sm font-medium text-muted-foreground hidden md:block">{viewLabels[view]}</span>}
+        <div className="flex items-center gap-2">
+          {view !== 'home' && (
+            <span className="text-sm font-semibold text-foreground hidden sm:inline-block bg-muted/60 px-3 py-1 rounded-full border border-border">
+              {viewLabels[view] || 'Dashboard'}
+            </span>
+          )}
 
           <Button
             variant="ghost"
@@ -66,57 +71,6 @@ export default function Header() {
           >
             {theme === 'dark' ? <Sun className="h-4 w-4 sm:h-5 sm:w-5" /> : <Moon className="h-4 w-4 sm:h-5 sm:w-5" />}
           </Button>
-
-          {session && (
-            <div className="flex items-center gap-0.5 sm:gap-1">
-              {isAdmin && view !== 'admin' && (
-                <Button variant="ghost" size="sm" onClick={() => setView('admin')} className="gap-1 text-primary hidden sm:inline-flex">
-                  <Shield className="h-4 w-4" /> Admin
-                </Button>
-              )}
-              {isAdmin && view !== 'admin' && (
-                <Button variant="ghost" size="icon" onClick={() => setView('admin')} className="text-primary sm:hidden h-8 w-8">
-                  <Shield className="h-4 w-4" />
-                </Button>
-              )}
-              {view !== 'watchlist' && view !== 'home' && (
-                <Button variant="ghost" size="sm" onClick={() => setView('watchlist')} className="gap-1 text-muted-foreground hidden sm:inline-flex">
-                  <Building2 className="h-4 w-4" /> Watchlist
-                </Button>
-              )}
-              {view !== 'watchlist' && view !== 'home' && (
-                <Button variant="ghost" size="icon" onClick={() => setView('watchlist')} className="text-muted-foreground sm:hidden h-8 w-8">
-                  <Building2 className="h-4 w-4" />
-                </Button>
-              )}
-              {view !== 'pipeline' && view !== 'home' && (
-                <Button variant="ghost" size="sm" onClick={() => setView('pipeline')} className="gap-1 text-muted-foreground hidden sm:inline-flex">
-                  <Kanban className="h-4 w-4" /> Pipeline
-                </Button>
-              )}
-              {view !== 'pipeline' && view !== 'home' && (
-                <Button variant="ghost" size="icon" onClick={() => setView('pipeline')} className="text-muted-foreground sm:hidden h-8 w-8">
-                  <Kanban className="h-4 w-4" />
-                </Button>
-              )}
-              {view !== 'history' && view !== 'home' && (
-                <Button variant="ghost" size="sm" onClick={() => setView('history')} className="gap-1 text-muted-foreground hidden sm:inline-flex">
-                  <LayoutDashboard className="h-4 w-4" /> History
-                </Button>
-              )}
-              {view !== 'history' && view !== 'home' && (
-                <Button variant="ghost" size="icon" onClick={() => setView('history')} className="text-muted-foreground sm:hidden h-8 w-8">
-                  <LayoutDashboard className="h-4 w-4" />
-                </Button>
-              )}
-              <Button variant="ghost" size="sm" onClick={signOut} className="gap-1 hidden sm:inline-flex text-muted-foreground">
-                <LogOut className="h-4 w-4" /> Sign Out
-              </Button>
-              <Button variant="ghost" size="icon" onClick={signOut} className="sm:hidden h-8 w-8 text-muted-foreground">
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
         </div>
       </div>
     </header>

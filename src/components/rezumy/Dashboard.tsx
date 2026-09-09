@@ -1,8 +1,9 @@
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2, LayoutGrid, List } from 'lucide-react';
+import { Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2, LayoutGrid, List, User } from 'lucide-react';
 import OnboardingGuide from './OnboardingGuide';
 import StickFigureAnimation from './StickFigureAnimation';
+import CandidateProfileTab from './CandidateProfileTab';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,7 @@ import { useApp } from '@/context/AppContext';
 import { Resume } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { getFunctionErrorMessage } from '@/lib/functionError';
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
 
@@ -20,6 +22,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs
 
 export default function Dashboard() {
   const { resumes, addResume, deleteResume, renameResume, setView, setPendingResume, setIsAiLoading, isAiLoading } = useApp();
+  const [activeTab, setActiveTab] = useState<'library' | 'profile'>('library');
   const [search, setSearch] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -78,12 +81,13 @@ export default function Dashboard() {
         return;
       }
 
-      const { data, error } = await supabase.functions.invoke('extract-resume', {
+      const { data, error, response } = await supabase.functions.invoke('extract-resume', {
         body: { text },
       });
 
       if (error || data?.error) {
-        toast({ title: 'Extraction failed', description: data?.error || error?.message || 'Try again.', variant: 'destructive' });
+        const message = data?.error || await getFunctionErrorMessage(error, response);
+        toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
         setIsAiLoading(false);
         return;
       }
@@ -98,10 +102,8 @@ export default function Dashboard() {
     }
   };
 
-
-
   return (
-    <div className="mx-auto max-w-7xl space-y-8 p-4 md:p-8">
+    <div className="space-y-6">
       {/* Onboarding Guide */}
       <OnboardingGuide />
 

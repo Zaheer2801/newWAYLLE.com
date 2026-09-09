@@ -114,7 +114,15 @@ export default function ResumeEditor() {
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const resume = getSelectedResume();
 
-  if (!resume) return null;
+  if (!resume) {
+    return (
+      <div className="mx-auto max-w-md text-center py-16 space-y-4">
+        <h3 className="text-xl font-bold text-foreground">No Resume Selected</h3>
+        <p className="text-sm text-muted-foreground">Please select a resume from your library to edit and optimize.</p>
+        <Button onClick={() => setView('dashboard')}>Back to Resume Library</Button>
+      </div>
+    );
+  }
 
   if (isAiLoading) {
     return (

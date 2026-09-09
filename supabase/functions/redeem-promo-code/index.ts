@@ -79,20 +79,32 @@ Deno.serve(async (req) => {
       .eq('user_id', user.id)
       .maybeSingle()
 
+    const previousLimit = sub?.resume_limit || 0
+    const newLimit = sub ? sub.resume_limit + resumesToAdd : 10 + resumesToAdd
+
     if (sub) {
       await admin.from('subscriptions').update({
-        resume_limit: sub.resume_limit + resumesToAdd,
+        resume_limit: newLimit,
         plan: sub.plan === 'free' ? 'promo' : sub.plan,
       }).eq('user_id', user.id)
     } else {
       await admin.from('subscriptions').insert({
         user_id: user.id,
         plan: 'promo',
-        resume_limit: 10 + resumesToAdd,
+        resume_limit: newLimit,
         resumes_used: 0,
         status: 'active',
       })
     }
+
+    await admin.from('subscription_credit_log').insert({
+      user_id: user.id,
+      source: 'promo_code',
+      plan_id: normalizedCode,
+      previous_limit: previousLimit,
+      new_limit: newLimit,
+      amount_paid: 0,
+    })
 
     return new Response(JSON.stringify({ success: true, resumes_added: resumesToAdd }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

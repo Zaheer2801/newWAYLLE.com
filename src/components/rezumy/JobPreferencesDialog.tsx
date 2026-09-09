@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { getFunctionErrorMessage } from '@/lib/functionError';
 import { EmploymentType, WorkAuthorization } from '@/types/resume';
 
 const EMPLOYMENT_TYPE_OPTIONS: { value: EmploymentType; label: string }[] = [
@@ -101,8 +102,8 @@ export default function JobPreferencesDialog({ open, onOpenChange }: { open: boo
     setSuggesting(true);
     setSuggestedRoles(null);
     try {
-      const { data, error } = await supabase.functions.invoke('suggest-job-roles', { body: { resume: resume.content } });
-      if (error || data?.error) throw new Error(data?.error || error?.message);
+      const { data, error, response } = await supabase.functions.invoke('suggest-job-roles', { body: { resume: resume.content } });
+      if (error || data?.error) throw new Error(data?.error || await getFunctionErrorMessage(error, response));
       setSuggestedRoles((data.suggestions || []).filter((r: string) => !targetRoles.includes(r)));
     } catch (err: any) {
       toast({ title: 'Could not generate suggestions', description: err.message || 'Try again.', variant: 'destructive' });

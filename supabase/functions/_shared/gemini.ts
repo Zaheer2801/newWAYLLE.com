@@ -54,28 +54,63 @@ function extractJson(content: string): unknown {
 }
 
 // Gemini occasionally returns a malformed/truncated response or a transient
-// 429/5xx — a single bad response otherwise means a hard failure for the
-// user (e.g. "resume extraction failed"). Retries the whole call, including
-// re-parsing, before giving up.
-export async function geminiCompleteJSON<T = unknown>(
+// 429/503 — a single bad response otherwise means a hard failure for the
+// user (e.g. "resume extraction failed"). Retries the whole call (including
+// re-parsing, for the JSON variant) before giving up, and if the primary
+// model was specifically overloaded (503, not a content/auth issue), tries
+// once on a sibling model — a same-family outage rarely hits both at once.
+async function geminiCompleteWithRetry<T>(
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  maxAttempts = 3
+  transform: (content: string) => T,
+  options?: { maxAttempts?: number; fallbackModel?: string }
 ): Promise<T> {
+  const maxAttempts = options?.maxAttempts ?? 4;
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const content = await geminiComplete(apiKey, model, messages);
-      return extractJson(content) as T;
+      return transform(content);
     } catch (err) {
       lastError = err;
       if (attempt === maxAttempts) break;
-      const isRateLimited = err instanceof GeminiError && err.status === 429;
-      await new Promise((r) => setTimeout(r, isRateLimited ? 2500 : 600));
+      const status = err instanceof GeminiError ? err.status : undefined;
+      // 429: free/lower-tier quota resets per-minute, not per-request — a
+      // short fixed delay does nothing if we're already at the ceiling.
+      // 503: "model overloaded" on Google's side, which is common and
+      // usually clears within a couple seconds, so a shorter wait suffices.
+      const delay = status === 429 ? 4000 * attempt : status === 503 ? 1500 * attempt : 500 * attempt;
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+  if (options?.fallbackModel && lastError instanceof GeminiError && lastError.status === 503) {
+    try {
+      const content = await geminiComplete(apiKey, options.fallbackModel, messages);
+      return transform(content);
+    } catch (fallbackErr) {
+      lastError = fallbackErr;
     }
   }
   throw lastError;
+}
+
+export async function geminiCompleteJSON<T = unknown>(
+  apiKey: string,
+  model: string,
+  messages: ChatMessage[],
+  options?: { maxAttempts?: number; fallbackModel?: string }
+): Promise<T> {
+  return geminiCompleteWithRetry(apiKey, model, messages, (content) => extractJson(content) as T, options);
+}
+
+export async function geminiCompleteWithFallback(
+  apiKey: string,
+  model: string,
+  messages: ChatMessage[],
+  options?: { maxAttempts?: number; fallbackModel?: string }
+): Promise<string> {
+  return geminiCompleteWithRetry(apiKey, model, messages, (content) => content, options);
 }
 
 export async function geminiStreamRaw(apiKey: string, model: string, messages: ChatMessage[]): Promise<Response> {

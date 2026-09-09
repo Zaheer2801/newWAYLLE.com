@@ -10,10 +10,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import {
-  Users, FileText, Shield, Search, AlertTriangle, Ban, CheckCircle, ArrowLeft, Activity, Clock, Tag, Download, ArrowUpDown, ChevronUp, ChevronDown, Filter, X, Eye, MessageSquare,
+  Users, FileText, Shield, Search, AlertTriangle, Ban, CheckCircle, ArrowLeft, Activity, Clock, Tag, Download, ArrowUpDown, ChevronUp, ChevronDown, Filter, X, Eye, MessageSquare, Bot, CreditCard, DollarSign,
 } from 'lucide-react';
 import PromoCodesTab from './PromoCodesTab';
 import ServiceRequestsTab from './ServiceRequestsTab';
+import BrowserAgentTab from './BrowserAgentTab';
+import PaymentsTab from './PaymentsTab';
 import * as XLSX from 'xlsx';
 
 interface UserRow {
@@ -98,11 +100,31 @@ export default function AdminPanel() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: profiles } = await (supabase as any).from('profiles').select('*').order('created_at', { ascending: false });
-      const { data: subs } = await (supabase as any).from('subscriptions').select('*');
-      const { data: resumes } = await (supabase as any).from('tailored_resumes').select('user_id');
+      const fetchAllRows = async (table: string, selectFields: string = '*', orderCol?: string) => {
+        let allData: any[] = [];
+        let page = 0;
+        const pageSize = 1000;
+        let hasMore = true;
+        while (hasMore) {
+          let query = (supabase as any).from(table).select(selectFields);
+          if (orderCol) query = query.order(orderCol, { ascending: false });
+          const { data, error } = await query.range(page * pageSize, (page + 1) * pageSize - 1);
+          if (error || !data || data.length === 0) {
+            hasMore = false;
+          } else {
+            allData = [...allData, ...data];
+            if (data.length < pageSize) hasMore = false;
+            else page++;
+          }
+        }
+        return allData;
+      };
 
-      if (!profiles) return;
+      const profiles = await fetchAllRows('profiles', '*', 'created_at');
+      const subs = await fetchAllRows('subscriptions', '*');
+      const resumes = await fetchAllRows('tailored_resumes', 'user_id');
+
+      if (!profiles || profiles.length === 0) return;
 
       const subsMap = new Map<string, any>();
       (subs || []).forEach((s: any) => subsMap.set(s.user_id, s));
@@ -448,11 +470,13 @@ export default function AdminPanel() {
       )}
 
       <Tabs defaultValue="users" className="space-y-6">
-        <TabsList>
+        <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="users" className="gap-2"><Users className="h-4 w-4" /> Users</TabsTrigger>
+          <TabsTrigger value="payments" className="gap-2"><CreditCard className="h-4 w-4" /> Payments & Revenue</TabsTrigger>
           <TabsTrigger value="activity" className="gap-2"><Activity className="h-4 w-4" /> Activity Logs</TabsTrigger>
           <TabsTrigger value="requests" className="gap-2"><MessageSquare className="h-4 w-4" /> Service Requests</TabsTrigger>
           <TabsTrigger value="promos" className="gap-2"><Tag className="h-4 w-4" /> Promo Codes</TabsTrigger>
+          <TabsTrigger value="browser-agent" className="gap-2"><Bot className="h-4 w-4" /> Browser Agent</TabsTrigger>
         </TabsList>
 
         {/* ========== USERS TAB ========== */}
@@ -672,12 +696,20 @@ export default function AdminPanel() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="payments">
+          <PaymentsTab users={users} />
+        </TabsContent>
+
         <TabsContent value="requests">
           <ServiceRequestsTab />
         </TabsContent>
 
         <TabsContent value="promos">
           <PromoCodesTab />
+        </TabsContent>
+
+        <TabsContent value="browser-agent">
+          <BrowserAgentTab />
         </TabsContent>
       </Tabs>
     </div>

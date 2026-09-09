@@ -76,13 +76,18 @@ Return ONLY valid JSON, no markdown or other formatting.`;
       parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
         { role: "system", content: systemPrompt },
         { role: "user", content: text },
-      ]);
+      ], { fallbackModel: "gemini-2.5-flash" });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);
         if (err.status === 429) {
           return new Response(JSON.stringify({ error: "Rate limited. Please try again in a moment." }), {
             status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        if (err.status === 503) {
+          return new Response(JSON.stringify({ error: "The AI service is overloaded right now. Please try again in a moment." }), {
+            status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
       }

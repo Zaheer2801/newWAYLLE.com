@@ -1,0 +1,23 @@
+app = "proudcv-browser-agent"
+primary_region = "iad"
+
+[build]
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  # Scales to zero machines when idle — for an admin-only experimental
+  # feature this keeps cost close to pay-per-use instead of a flat 24/7 fee,
+  # at the cost of a cold-start delay (~5-10s) on the first request after
+  # a period of inactivity.
+  min_machines_running = 0
+
+[[vm]]
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 2

@@ -92,6 +92,11 @@ Skills: ${resume.skills?.map((s: any) => `${s.category}: ${s.skills.join(", ")}`
             status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
+        if (err.status === 503) {
+          return new Response(JSON.stringify({ error: "The AI service is overloaded right now. Please try again in a moment." }), {
+            status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
       }
       console.error("Failed to parse AI response after retries:", err);
       return new Response(

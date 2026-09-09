@@ -13,6 +13,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useSubscription } from '@/hooks/useSubscription';
 import PricingDialog from '@/components/rezumy/PricingDialog';
+import CompanyAnalyticsModal from './CompanyAnalyticsModal';
 import * as XLSX from 'xlsx';
 
 export default function HistoryDashboard() {
@@ -23,6 +24,7 @@ export default function HistoryDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editFields, setEditFields] = useState({ job_url: '', position_type: '', hr_contact: '' });
   const [showPricing, setShowPricing] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -204,18 +206,33 @@ export default function HistoryDashboard() {
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: 'Resumes Tailored', value: totalResumes, icon: FileText, color: 'text-primary' },
-          { label: 'Avg Match Score', value: `${avgScore}%`, icon: Award, color: 'text-primary' },
-          { label: 'Companies Applied', value: companiesCount, icon: Briefcase, color: 'text-primary' },
+          { label: 'Resumes Tailored', value: totalResumes, icon: FileText, color: 'text-primary', clickable: true, badge: 'View All' },
+          { label: 'Avg Match Score', value: `${avgScore}%`, icon: Award, color: 'text-primary', clickable: false },
+          { label: 'Companies Applied', value: companiesCount, icon: Briefcase, color: 'text-primary', clickable: true, badge: 'Charts & Analytics 📊' },
         ].map((stat) => (
-          <Card key={stat.label} className="flex items-center gap-4 p-6">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent">
-              <stat.icon className={`h-6 w-6 ${stat.color}`} />
+          <Card
+            key={stat.label}
+            onClick={() => stat.clickable && setAnalyticsOpen(true)}
+            className={`flex items-center justify-between p-6 transition-all ${
+              stat.clickable ? 'cursor-pointer hover:border-primary/50 hover:shadow-md group' : ''
+            }`}
+          >
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent group-hover:scale-105 transition-transform">
+                <stat.icon className={`h-6 w-6 ${stat.color}`} />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{stat.value}</p>
+                <p className="text-sm text-muted-foreground flex items-center gap-1">
+                  {stat.label}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-2xl font-bold text-foreground">{stat.value}</p>
-              <p className="text-sm text-muted-foreground">{stat.label}</p>
-            </div>
+            {stat.badge && (
+              <Badge variant="outline" className="text-[11px] group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                {stat.badge}
+              </Badge>
+            )}
           </Card>
         ))}
       </div>
@@ -432,6 +449,12 @@ export default function HistoryDashboard() {
       </Dialog>
 
       <PricingDialog open={showPricing} onOpenChange={setShowPricing} onSuccess={refetchSub} />
+      <CompanyAnalyticsModal
+        isOpen={analyticsOpen}
+        onClose={() => setAnalyticsOpen(false)}
+        records={historyRecords}
+        isPremium={isPremium}
+      />
     </div>
   );
 }
