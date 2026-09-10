@@ -35,7 +35,13 @@ export function evaluateEligibility(
   // Extract required years from job text / requirements
   let requiredExp = 3;
   if (job) {
-    const combinedText = ((job?.rawText || '') + ' ' + (job?.requirements || []).join(' ')).toLowerCase();
+    const rawStr = typeof job?.rawText === 'string' ? job.rawText : '';
+    const reqStr = Array.isArray(job?.requirements)
+      ? job.requirements.join(' ')
+      : typeof job?.requirements === 'string'
+      ? job.requirements
+      : '';
+    const combinedText = (rawStr + ' ' + reqStr).toLowerCase();
     
     // Check for explicit 10+, 7+, 5+ years patterns
     const match = combinedText.match(/(\d+)\s*\+?\s*(?:-\s*\d+)?\s*(?:years|yrs|year)\s*(?:of)?\s*(?:experience|exp)?/i);
@@ -55,7 +61,7 @@ export function evaluateEligibility(
   // Check sponsorship mismatch
   let sponsorshipMismatch = false;
   if (job && profile?.sponsorship_required) {
-    const textLower = (job.rawText || '').toLowerCase();
+    const textLower = (typeof job.rawText === 'string' ? job.rawText : '').toLowerCase();
     if (
       textLower.includes('no sponsorship') ||
       textLower.includes('us citizen only') ||
