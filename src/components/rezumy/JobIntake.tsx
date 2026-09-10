@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2, RotateCcw, Trash2, Sparkles } from 'lucide-react';
+import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2, RotateCcw, Trash2, Sparkles, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useApp } from '@/context/AppContext';
 import { mockJobDescription } from '@/data/mockData';
@@ -40,6 +40,9 @@ export default function JobIntake() {
   const [companyLoading, setCompanyLoading] = useState(false);
   const [eligibilityModalOpen, setEligibilityModalOpen] = useState(false);
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
+  const [urlErrorModalOpen, setUrlErrorModalOpen] = useState(false);
+  const [urlErrorMessage, setUrlErrorMessage] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const updateParsedJob = (job: JobDescription) => {
     setParsed(job);
@@ -146,8 +149,11 @@ export default function JobIntake() {
     if (!urlToUse) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('extract-job', { body: { url: urlToUse } });
-      if (error) throw error;
+      const { data, error, response } = await supabase.functions.invoke('extract-job', { body: { url: urlToUse } });
+      if (error || data?.error) {
+        const msg = data?.error || (await getFunctionErrorMessage(error, response)) || 'Could not extract job details from this link.';
+        throw new Error(msg);
+      }
       const job: JobDescription = {
         id: `job-${Date.now()}`,
         title: data.title || 'Unknown Title',
@@ -165,10 +171,10 @@ export default function JobIntake() {
       updateParsedJob(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });
       logActivity('job_parsed', { jobTitle: job.title, company: job.company, url: jobUrl });
-    } catch (err) {
-      console.error('URL extraction failed, using mock:', err);
-      setParsed({ ...mockJobDescription, id: `job-${Date.now()}` });
-      toast({ title: 'Job parsed', description: 'Using sample data for demonstration.' });
+    } catch (err: any) {
+      console.error('URL extraction failed:', err);
+      setUrlErrorMessage(err.message || 'Could not scrape job from this link. Please check the URL link or paste the job description text directly.');
+      setUrlErrorModalOpen(true);
     } finally {
       setLoading(false);
     }
@@ -352,6 +358,7 @@ export default function JobIntake() {
         </div>
 
         <Textarea
+          ref={textareaRef}
           placeholder="Paste job posting URL (https://...) or raw job description text here..."
           value={jobText || jobUrl}
           onChange={(e) => {
@@ -464,6 +471,55 @@ export default function JobIntake() {
           setView('candidate-profile');
         }}
       />
+
+      {/* URL Extraction Error Popup */}
+      <Dialog open={urlErrorModalOpen} onOpenChange={setUrlErrorModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <div className="flex items-center gap-2 text-destructive mb-1">
+              <AlertCircle className="h-5 w-5" />
+              <DialogTitle className="text-base font-bold">Could Not Extract Job From Link</DialogTitle>
+            </div>
+            <DialogDescription className="text-xs text-muted-foreground pt-1">
+              {urlErrorMessage || "We couldn't extract job details from this link."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="bg-muted/50 p-3 rounded-lg text-xs space-y-2 border border-border/50 my-2">
+            <p className="font-semibold text-foreground">What you can do:</p>
+            <ul className="list-disc list-inside space-y-1 text-muted-foreground">
+              <li>Check the link URL and try again</li>
+              <li>Or paste the job description text directly into the box</li>
+            </ul>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2 justify-end pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setUrlErrorModalOpen(false);
+                textareaRef.current?.focus();
+              }}
+              className="text-xs"
+            >
+              Paste Text Directly
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setUrlErrorModalOpen(false);
+                if (jobUrl.trim()) {
+                  extractFromUrl(jobUrl);
+                }
+              }}
+              className="text-xs"
+            >
+              Check Link & Try Again
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
