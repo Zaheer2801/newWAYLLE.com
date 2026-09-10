@@ -420,14 +420,14 @@ export default function JobIntake() {
           <div className="space-y-2 text-xs">
             <p className="font-semibold text-foreground">Key Requirements:</p>
             <ul className="list-disc list-inside text-muted-foreground space-y-1">
-              {(parsed.requirements || []).slice(0, 4).map((req, i) => (
+              {(Array.isArray(parsed?.requirements) ? parsed.requirements : typeof parsed?.requirements === 'string' ? [parsed.requirements] : []).slice(0, 4).map((req, i) => (
                 <li key={i}>{req}</li>
               ))}
             </ul>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {(parsed.skills || []).slice(0, 8).map((skill) => (
+            {(Array.isArray(parsed?.skills) ? parsed.skills : typeof parsed?.skills === 'string' ? [parsed.skills] : []).slice(0, 8).map((skill) => (
               <Badge key={skill} variant="secondary" className="text-[10px]">{skill}</Badge>
             ))}
           </div>
