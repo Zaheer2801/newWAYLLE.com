@@ -53,20 +53,46 @@ class ViewErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
   }
 }
 
-// Lazy-load heavy components for faster initial load
-const Dashboard = lazy(() => import('@/components/rezumy/Dashboard'));
-const ResumeReview = lazy(() => import('@/components/rezumy/ResumeReview'));
-const JobIntake = lazy(() => import('@/components/rezumy/JobIntake'));
-const MatchResults = lazy(() => import('@/components/rezumy/MatchResults'));
-const ResumeEditor = lazy(() => import('@/components/rezumy/ResumeEditor'));
-const ResumePreview = lazy(() => import('@/components/rezumy/ResumePreview'));
-const HistoryDashboard = lazy(() => import('@/components/rezumy/HistoryDashboard'));
-const AdminPanel = lazy(() => import('@/components/rezumy/AdminPanel'));
-const WaylleChat = lazy(() => import('@/components/rezumy/WaylleChat'));
-const CompanyWatchlist = lazy(() => import('@/components/rezumy/CompanyWatchlist'));
-const ApplicationPipeline = lazy(() => import('@/components/rezumy/ApplicationPipeline'));
-const CandidateProfileTab = lazy(() => import('@/components/rezumy/CandidateProfileTab'));
-const SidebarNavigation = lazy(() => import('@/components/rezumy/SidebarNavigation'));
+// Helper to handle dynamic chunk imports safely across live deployments
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  componentImport: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    const pageHasBeenRefreshed = JSON.parse(
+      window.sessionStorage.getItem('page_chunk_refreshed') || 'false'
+    );
+    try {
+      const component = await componentImport();
+      window.sessionStorage.removeItem('page_chunk_refreshed');
+      return component;
+    } catch (error: any) {
+      const msg = error?.message || '';
+      if (!pageHasBeenRefreshed && (msg.includes('Failed to fetch') || msg.includes('dynamically imported module') || msg.includes('Importing a module script failed'))) {
+        window.sessionStorage.setItem('page_chunk_refreshed', 'true');
+        window.location.reload();
+        return new Promise(() => {}) as any;
+      }
+      throw error;
+    }
+  });
+}
+
+// Core workflow components (loaded directly for zero-latency tab switches)
+import JobIntake from '@/components/rezumy/JobIntake';
+import MatchResults from '@/components/rezumy/MatchResults';
+
+// Lazy-load secondary components with deployment retry fallback
+const Dashboard = lazyWithRetry(() => import('@/components/rezumy/Dashboard'));
+const ResumeReview = lazyWithRetry(() => import('@/components/rezumy/ResumeReview'));
+const ResumeEditor = lazyWithRetry(() => import('@/components/rezumy/ResumeEditor'));
+const ResumePreview = lazyWithRetry(() => import('@/components/rezumy/ResumePreview'));
+const HistoryDashboard = lazyWithRetry(() => import('@/components/rezumy/HistoryDashboard'));
+const AdminPanel = lazyWithRetry(() => import('@/components/rezumy/AdminPanel'));
+const WaylleChat = lazyWithRetry(() => import('@/components/rezumy/WaylleChat'));
+const CompanyWatchlist = lazyWithRetry(() => import('@/components/rezumy/CompanyWatchlist'));
+const ApplicationPipeline = lazyWithRetry(() => import('@/components/rezumy/ApplicationPipeline'));
+const CandidateProfileTab = lazyWithRetry(() => import('@/components/rezumy/CandidateProfileTab'));
+const SidebarNavigation = lazyWithRetry(() => import('@/components/rezumy/SidebarNavigation'));
 
 const LoadingSpinner = () => (
   <div className="flex min-h-[50vh] items-center justify-center">
