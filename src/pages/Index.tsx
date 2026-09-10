@@ -104,38 +104,12 @@ export default function Index() {
     return <Auth />;
   }
 
-  const isSidebarView = ['dashboard', 'candidate-profile', 'job-intake', 'watchlist', 'pipeline', 'history', 'admin'].includes(view);
-
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1">
         <ViewErrorBoundary>
           <Suspense fallback={<LoadingSpinner />}>
-            {isSidebarView ? (
-              <div className="flex-1 flex flex-col md:flex-row max-w-[1600px] w-full mx-auto">
-                <SidebarNavigation />
-                <div className="flex-1 min-w-0 p-4 md:p-8">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={view}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      {view === 'dashboard' && <Dashboard />}
-                      {view === 'candidate-profile' && <CandidateProfileTab />}
-                      {view === 'job-intake' && <JobIntake />}
-                      {view === 'watchlist' && <CompanyWatchlist />}
-                      {view === 'pipeline' && <ApplicationPipeline />}
-                      {view === 'history' && <HistoryDashboard />}
-                      {view === 'admin' && <AdminPanel />}
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-              </div>
-          ) : (
             <AnimatePresence mode="wait">
               <motion.div
                 key={view}
@@ -144,16 +118,21 @@ export default function Index() {
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.2 }}
               >
+                {view === 'dashboard' && <Dashboard />}
+                {view === 'candidate-profile' && <CandidateProfileTab />}
                 {view === 'resume-review' && <ResumeReview />}
                 {view === 'job-intake' && <JobIntake />}
                 {view === 'matching' && <MatchResults />}
                 {view === 'editor' && <ResumeEditor />}
                 {view === 'preview' && <ResumePreview />}
+                {view === 'history' && <HistoryDashboard />}
+                {view === 'admin' && <AdminPanel />}
+                {view === 'watchlist' && <CompanyWatchlist />}
+                {view === 'pipeline' && <ApplicationPipeline />}
               </motion.div>
             </AnimatePresence>
-          )}
-        </Suspense>
-      </ViewErrorBoundary>
+          </Suspense>
+        </ViewErrorBoundary>
       </main>
       <Footer />
       <Suspense fallback={null}>
