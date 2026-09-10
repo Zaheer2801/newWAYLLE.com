@@ -53,46 +53,21 @@ class ViewErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
   }
 }
 
-// Helper to handle dynamic chunk imports safely across live deployments
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  componentImport: () => Promise<{ default: T }>
-) {
-  return lazy(async () => {
-    const pageHasBeenRefreshed = JSON.parse(
-      window.sessionStorage.getItem('page_chunk_refreshed') || 'false'
-    );
-    try {
-      const component = await componentImport();
-      window.sessionStorage.removeItem('page_chunk_refreshed');
-      return component;
-    } catch (error: any) {
-      const msg = error?.message || '';
-      if (!pageHasBeenRefreshed && (msg.includes('Failed to fetch') || msg.includes('dynamically imported module') || msg.includes('Importing a module script failed'))) {
-        window.sessionStorage.setItem('page_chunk_refreshed', 'true');
-        window.location.reload();
-        return new Promise(() => {}) as any;
-      }
-      throw error;
-    }
-  });
-}
-
-// Core workflow components (loaded directly for zero-latency tab switches)
+// Direct imports for all application components to guarantee instant, 0-latency tab switching with 0 chunk load errors
+import Dashboard from '@/components/rezumy/Dashboard';
+import ResumeReview from '@/components/rezumy/ResumeReview';
 import JobIntake from '@/components/rezumy/JobIntake';
 import MatchResults from '@/components/rezumy/MatchResults';
+import ResumeEditor from '@/components/rezumy/ResumeEditor';
+import ResumePreview from '@/components/rezumy/ResumePreview';
+import HistoryDashboard from '@/components/rezumy/HistoryDashboard';
+import AdminPanel from '@/components/rezumy/AdminPanel';
+import CompanyWatchlist from '@/components/rezumy/CompanyWatchlist';
+import ApplicationPipeline from '@/components/rezumy/ApplicationPipeline';
+import CandidateProfileTab from '@/components/rezumy/CandidateProfileTab';
+import SidebarNavigation from '@/components/rezumy/SidebarNavigation';
 
-// Lazy-load secondary components with deployment retry fallback
-const Dashboard = lazyWithRetry(() => import('@/components/rezumy/Dashboard'));
-const ResumeReview = lazyWithRetry(() => import('@/components/rezumy/ResumeReview'));
-const ResumeEditor = lazyWithRetry(() => import('@/components/rezumy/ResumeEditor'));
-const ResumePreview = lazyWithRetry(() => import('@/components/rezumy/ResumePreview'));
-const HistoryDashboard = lazyWithRetry(() => import('@/components/rezumy/HistoryDashboard'));
-const AdminPanel = lazyWithRetry(() => import('@/components/rezumy/AdminPanel'));
-const WaylleChat = lazyWithRetry(() => import('@/components/rezumy/WaylleChat'));
-const CompanyWatchlist = lazyWithRetry(() => import('@/components/rezumy/CompanyWatchlist'));
-const ApplicationPipeline = lazyWithRetry(() => import('@/components/rezumy/ApplicationPipeline'));
-const CandidateProfileTab = lazyWithRetry(() => import('@/components/rezumy/CandidateProfileTab'));
-const SidebarNavigation = lazyWithRetry(() => import('@/components/rezumy/SidebarNavigation'));
+const WaylleChat = lazy(() => import('@/components/rezumy/WaylleChat'));
 
 const LoadingSpinner = () => (
   <div className="flex min-h-[50vh] items-center justify-center">
