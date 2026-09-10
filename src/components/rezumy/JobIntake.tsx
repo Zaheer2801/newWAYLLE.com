@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2, RotateCcw, Trash2 } from 'lucide-react';
+import { Link, FileText, ArrowRight, Loader2, Upload, Database, CheckCircle, Building2, RotateCcw, Trash2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
