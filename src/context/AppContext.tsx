@@ -322,17 +322,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       let filename: string | undefined;
 
+      // 1. Remove from React resumes state
       setResumes((prev) => {
         const target = prev.find((r) => r.id === id);
         filename = target?.filename;
         return prev.filter((r) => r.id !== id);
       });
 
+      const rawDbId = id.replace(/^history-/, '');
+
+      // 2. Remove from React historyRecords state
+      setHistoryRecords((prev) =>
+        prev.filter((h) => {
+          const hId = h.id ? String(h.id) : '';
+          const hName = (h.resume_name || h.job_title || '').trim().toLowerCase();
+          if (hId === id || hId === rawDbId || `history-${hId}` === id) return false;
+          if (filename && hName === filename.trim().toLowerCase()) return false;
+          return true;
+        })
+      );
+
+      // 3. Mark deleted in localStorage tracking set
       markResumeDeletedLocally(id, filename);
 
+      // 4. Clean up localStorage 'local_tailored_resumes'
+      const rawLocal = localStorage.getItem('local_tailored_resumes');
+      if (rawLocal) {
+        try {
+          const parsed = JSON.parse(rawLocal);
+          if (Array.isArray(parsed)) {
+            const filtered = parsed.filter((item: any) => {
+              const itemKey = item.id ? String(item.id) : `${item.company}_${item.job_title}`;
+              const itemName = (item.resume_name || item.job_title || '').trim().toLowerCase();
+              if (itemKey === id || itemKey === rawDbId || `history-${itemKey}` === id) return false;
+              if (filename && itemName === filename.trim().toLowerCase()) return false;
+              return true;
+            });
+            localStorage.setItem('local_tailored_resumes', JSON.stringify(filtered));
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      // 5. Delete from Supabase table if session exists
       if (session?.user?.id) {
         try {
-          const rawDbId = id.replace(/^history-/, '');
           if (rawDbId) {
             await (supabase as any).from('tailored_resumes').delete().eq('id', rawDbId);
           }
@@ -348,7 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      logActivity('resume_deleted', { resumeId: id });
+      logActivity('resume_deleted', { resumeId: id, filename });
     },
     [session, markResumeDeletedLocally]
   );
@@ -487,6 +522,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      // Filter out deleted resumes from Supabase history
+      const deletedIds = getDeletedResumeIds();
+      allRecords = allRecords.filter((rec: any) => {
+        const recKey = rec.id ? String(rec.id) : `${rec.company}_${rec.job_title}`;
+        const recName = (rec.resume_name || rec.job_title || '').trim().toLowerCase();
+        return !deletedIds.has(recKey) && !deletedIds.has(`history-${recKey}`) && !deletedIds.has(recName);
+      });
+
       // Merge local tailored resumes from localStorage
       const local = localStorage.getItem('local_tailored_resumes');
       if (local) {
@@ -495,7 +538,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (Array.isArray(parsed)) {
             const existingIds = new Set(allRecords.map((r) => r.id || `${r.company}_${r.job_title}`));
             parsed.forEach((rec: any) => {
-              const recKey = rec.id || `${rec.company}_${rec.job_title}`;
+              const recKey = rec.id ? String(rec.id) : `${rec.company}_${rec.job_title}`;
+              const recName = (rec.resume_name || rec.job_title || '').trim().toLowerCase();
+
+              if (deletedIds.has(recKey) || deletedIds.has(`history-${recKey}`) || deletedIds.has(recName)) {
+                return; // Skip permanently deleted resumes
+              }
+
               if (!existingIds.has(recKey)) {
                 allRecords.push(rec);
               }
@@ -514,7 +563,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setHistoryLoading(false);
     }
-  }, [session]);
+  }, [session, getDeletedResumeIds]);
 
   const saveTailoredResume = useCallback(async () => {
     if (!session) return;
