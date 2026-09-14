@@ -103,7 +103,18 @@ if (!(globalThis as any)[APP_CONTEXT_KEY]) {
 const AppContext = (globalThis as any)[APP_CONTEXT_KEY] as React.Context<AppContextType | null>;
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSessionState] = useState<Session | null>(null);
+
+  const setSession = useCallback((newSession: Session | null) => {
+    setSessionState((prev) => {
+      if (!prev && !newSession) return null;
+      if (prev && newSession && prev.access_token === newSession.access_token && prev.user?.id === newSession.user?.id) {
+        return prev; // Retain existing session reference to prevent re-renders
+      }
+      return newSession;
+    });
+  }, []);
+
   const [sessionLoading, setSessionLoading] = useState(true);
   const [view, setView] = useState<AppView>('home');
   const [resumes, setResumes] = useState<Resume[]>([]);

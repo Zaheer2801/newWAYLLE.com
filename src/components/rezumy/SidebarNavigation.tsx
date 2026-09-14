@@ -53,16 +53,19 @@ export default function SidebarNavigation() {
 
   useEffect(() => {
     // Check Admin status
-    if (session) {
+    const userId = session?.user?.id;
+    if (userId) {
       (supabase as any)
         .from('user_roles')
         .select('role')
-        .eq('user_id', session.user.id)
+        .eq('user_id', userId)
         .eq('role', 'admin')
         .maybeSingle()
         .then(({ data }: any) => setIsAdmin(!!data));
+    } else {
+      setIsAdmin(false);
     }
-  }, [session]);
+  }, [session?.user?.id]);
 
   const handleNavClick = (viewId: AppView) => {
     if (viewId === 'pipeline-progress') {

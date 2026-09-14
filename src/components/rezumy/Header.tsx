@@ -28,14 +28,15 @@ export default function Header() {
   const isHome = view === 'home';
 
   useEffect(() => {
-    if (!session) { setIsAdmin(false); return; }
+    const userId = session?.user?.id;
+    if (!userId) { setIsAdmin(false); return; }
     (supabase as any).from('user_roles')
       .select('role')
-      .eq('user_id', session.user.id)
+      .eq('user_id', userId)
       .eq('role', 'admin')
       .maybeSingle()
       .then(({ data }: any) => setIsAdmin(!!data));
-  }, [session]);
+  }, [session?.user?.id]);
 
   return (
     <header className="sticky top-0 z-50 border-b backdrop-blur-md bg-card/80 border-border">
