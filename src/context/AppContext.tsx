@@ -126,6 +126,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [applications, setApplications] = useState<Application[]>([]);
   const [applicationsLoading, setApplicationsLoading] = useState(false);
 
+  const sessionUserId = session?.user?.id;
+
   const enterLocalSession = useCallback(() => {
     localStorage.setItem('proudcv_local_guest_session', 'true');
     setSession(MOCK_LOCAL_SESSION);
@@ -134,7 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Load initial candidateProfile from localStorage / session
   const reloadCandidateProfile = useCallback(() => {
-    const userId = session?.user?.id || 'guest';
+    const userId = sessionUserId || 'guest';
     const savedLocal =
       localStorage.getItem(`candidate_profile_${userId}`) ||
       localStorage.getItem('candidate_profile_guest') ||
@@ -161,7 +163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loaded.full_name = session.user.user_metadata.full_name;
     }
     setCandidateProfileState(loaded);
-  }, [session]);
+  }, [sessionUserId, session?.user?.email, session?.user?.user_metadata?.full_name]);
 
   useEffect(() => {
     reloadCandidateProfile();
@@ -171,7 +173,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (updater: CandidateProfile | ((prev: CandidateProfile) => CandidateProfile)) => {
       setCandidateProfileState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
-        const userId = session?.user?.id || 'guest';
+        const userId = sessionUserId || 'guest';
 
         localStorage.setItem(`candidate_profile_${userId}`, JSON.stringify(next));
         localStorage.setItem('candidate_profile_guest', JSON.stringify(next));
@@ -188,12 +190,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [session]
+    [sessionUserId]
   );
 
   // Helper for tracking deleted resume IDs & names so deleted resumes never reappear
   const getDeletedResumeIds = useCallback((): Set<string> => {
-    const userId = session?.user?.id || 'guest';
+    const userId = sessionUserId || 'guest';
     const stored =
       localStorage.getItem(`deleted_resume_ids_${userId}`) ||
       localStorage.getItem('deleted_resume_ids');
@@ -204,11 +206,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       return new Set();
     }
-  }, [session]);
+  }, [sessionUserId]);
 
   const markResumeDeletedLocally = useCallback(
     (id: string, filename?: string) => {
-      const userId = session?.user?.id || 'guest';
+      const userId = sessionUserId || 'guest';
       const set = getDeletedResumeIds();
       set.add(id);
       if (filename) set.add(filename.trim().toLowerCase());
@@ -217,7 +219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(`deleted_resume_ids_${userId}`, JSON.stringify(arr));
       localStorage.setItem('deleted_resume_ids', JSON.stringify(arr));
     },
-    [session, getDeletedResumeIds]
+    [sessionUserId, getDeletedResumeIds]
   );
 
   // Load resumes from tailored_resumes history
@@ -282,7 +284,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSession(currentSession);
         setSessionLoading(false);
         logActivity('signed_in');
-        loadResumesFromHistory();
       } else if (isLocalGuest || isLocalhost) {
         setSession(MOCK_LOCAL_SESSION);
         setSessionLoading(false);
@@ -295,7 +296,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
       if (currentSession) {
         setSession(currentSession);
-        loadResumesFromHistory();
       } else if (isLocalGuest || isLocalhost) {
         localStorage.setItem('proudcv_local_guest_session', 'true');
         setSession(MOCK_LOCAL_SESSION);
@@ -306,7 +306,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
 
     return () => subscription.unsubscribe();
-  }, [loadResumesFromHistory]);
+  }, []);
+
+  useEffect(() => {
+    if (sessionUserId) {
+      loadResumesFromHistory();
+    }
+  }, [sessionUserId, loadResumesFromHistory]);
 
   const signOut = useCallback(async () => {
     localStorage.removeItem('proudcv_local_guest_session');
@@ -563,10 +569,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setHistoryLoading(false);
     }
-  }, [session, getDeletedResumeIds]);
+  }, [sessionUserId, getDeletedResumeIds]);
 
   const saveTailoredResume = useCallback(async () => {
-    if (!session) return;
+    if (!sessionUserId || !session) return;
     const resume = resumes.find((r) => r.id === selectedResumeId);
     if (!resume || !currentJob) return;
     const accepted = suggestions.filter((s) => s.status === 'accepted');
@@ -589,11 +595,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error('Failed to save tailored resume:', err);
     }
-  }, [session, resumes, selectedResumeId, currentJob, suggestions, currentScore]);
+  }, [sessionUserId, session, resumes, selectedResumeId, currentJob, suggestions, currentScore]);
 
   // Company watchlist
   const fetchTrackedCompanies = useCallback(async () => {
-    if (!session) return;
+    if (!sessionUserId) return;
     setTrackedCompaniesLoading(true);
     try {
       const { data, error } = await (supabase as any).from('tracked_companies')
@@ -605,10 +611,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setTrackedCompaniesLoading(false);
     }
-  }, [session]);
+  }, [sessionUserId]);
 
   const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string) => {
-    if (!session) return;
+    if (!sessionUserId || !session) return;
     try {
       const { error } = await (supabase as any).from('tracked_companies').insert({
         user_id: session.user.id,
@@ -622,7 +628,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       console.error('Failed to add tracked company:', err);
       throw err;
     }
-  }, [session, fetchTrackedCompanies]);
+  }, [sessionUserId, session, fetchTrackedCompanies]);
 
   const deleteTrackedCompany = useCallback(async (id: string) => {
     try {
@@ -636,7 +642,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Job preferences (one-time profile that scopes discovery for every tracked company)
   const fetchJobPreferences = useCallback(async () => {
-    if (!session) return;
+    if (!sessionUserId) return;
     setJobPreferencesLoading(true);
     try {
       const { data, error } = await (supabase as any).from('job_preferences')
@@ -648,10 +654,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setJobPreferencesLoading(false);
     }
-  }, [session]);
+  }, [sessionUserId]);
 
   const saveJobPreferences = useCallback(async (prefs: { targetRoles: string[]; experienceYears: number | null; employmentTypes: string[]; workAuthorization: string; locations: string[] }) => {
-    if (!session) return;
+    if (!sessionUserId || !session) return;
     try {
       const { error } = await (supabase as any).from('job_preferences').upsert({
         user_id: session.user.id,
@@ -668,11 +674,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       console.error('Failed to save job preferences:', err);
       throw err;
     }
-  }, [session, fetchJobPreferences]);
+  }, [sessionUserId, session, fetchJobPreferences]);
 
   // Discovered jobs (RLS scopes rows to the current user's tracked companies)
   const fetchDiscoveredJobs = useCallback(async () => {
-    if (!session) return;
+    if (!sessionUserId) return;
     setDiscoveredJobsLoading(true);
     try {
       const { data, error } = await (supabase as any).from('discovered_jobs')
@@ -684,11 +690,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setDiscoveredJobsLoading(false);
     }
-  }, [session]);
+  }, [sessionUserId]);
 
   // Application pipeline
   const fetchApplications = useCallback(async () => {
-    if (!session) return;
+    if (!sessionUserId) return;
     setApplicationsLoading(true);
     try {
       const { data, error } = await (supabase as any).from('applications')
@@ -700,10 +706,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setApplicationsLoading(false);
     }
-  }, [session]);
+  }, [sessionUserId]);
 
   const addApplication = useCallback(async (app: { discoveredJobId?: string | null; tailoredResumeId?: string | null; companyName: string; jobTitle: string; jobUrl?: string | null }) => {
-    if (!session) return;
+    if (!sessionUserId || !session) return;
     try {
       const { error } = await (supabase as any).from('applications').insert({
         user_id: session.user.id,
@@ -721,7 +727,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       console.error('Failed to add application:', err);
       throw err;
     }
-  }, [session, fetchApplications]);
+  }, [sessionUserId, session, fetchApplications]);
 
   const updateApplicationStatus = useCallback(async (id: string, status: ApplicationStatus) => {
     try {
