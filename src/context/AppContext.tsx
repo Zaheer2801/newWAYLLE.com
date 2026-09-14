@@ -191,11 +191,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [session]
   );
 
+  // Helper for tracking deleted resume IDs & names so deleted resumes never reappear
+  const getDeletedResumeIds = useCallback((): Set<string> => {
+    const userId = session?.user?.id || 'guest';
+    const stored =
+      localStorage.getItem(`deleted_resume_ids_${userId}`) ||
+      localStorage.getItem('deleted_resume_ids');
+    if (!stored) return new Set();
+    try {
+      const arr = JSON.parse(stored);
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }, [session]);
+
+  const markResumeDeletedLocally = useCallback(
+    (id: string, filename?: string) => {
+      const userId = session?.user?.id || 'guest';
+      const set = getDeletedResumeIds();
+      set.add(id);
+      if (filename) set.add(filename.trim().toLowerCase());
+
+      const arr = Array.from(set);
+      localStorage.setItem(`deleted_resume_ids_${userId}`, JSON.stringify(arr));
+      localStorage.setItem('deleted_resume_ids', JSON.stringify(arr));
+    },
+    [session, getDeletedResumeIds]
+  );
+
   // Load resumes from tailored_resumes history
   const loadResumesFromHistory = useCallback(async () => {
     try {
       const { data: { session: currentSession } } = await supabase.auth.getSession();
       if (!currentSession) return;
+
+      const deletedIds = getDeletedResumeIds();
 
       const { data, error } = await supabase.from('tailored_resumes')
         .select('id, resume_name, candidate_name, resume_content, tailored_date')
@@ -206,16 +237,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      // Deduplicate by resume_name (normalized)
+      // Deduplicate by resume_name & filter out deleted resumes
       const seen = new Set<string>();
       const uniqueResumes: Resume[] = [];
       for (const record of data) {
         if (!record.resume_content) continue;
         const key = (record.resume_name || '').trim().toLowerCase();
+        const recordId = `history-${record.id}`;
+
+        if (deletedIds.has(recordId) || deletedIds.has(record.id) || deletedIds.has(key)) {
+          continue; // Skip permanently deleted resumes
+        }
+
         if (seen.has(key)) continue;
         seen.add(key);
         uniqueResumes.push({
-          id: `history-${record.id}`,
+          id: recordId,
           filename: record.resume_name || 'Untitled Resume',
           uploadDate: new Date(record.tailored_date).toISOString().split('T')[0],
           fileSize: '—',
@@ -223,18 +260,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           content: record.resume_content as unknown as ResumeContent,
         });
       }
-      if (uniqueResumes.length > 0) {
-        setResumes(prev => {
-          const existingIds = new Set(prev.map(r => r.id));
-          const newOnes = uniqueResumes.filter(r => !existingIds.has(r.id));
-          if (newOnes.length === 0) return prev;
-          return [...prev, ...newOnes];
-        });
-      }
+
+      setResumes((prev) => {
+        const validPrev = prev.filter(r => !deletedIds.has(r.id) && !deletedIds.has(r.filename.trim().toLowerCase()));
+        const existingIds = new Set(validPrev.map((r) => r.id));
+        const newOnes = uniqueResumes.filter((r) => !existingIds.has(r.id));
+        return [...validPrev, ...newOnes];
+      });
     } catch (err) {
       console.error('Failed to load resumes from history:', err);
     }
-  }, []);
+  }, [getDeletedResumeIds]);
 
   // Session management
   useEffect(() => {
@@ -281,10 +317,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
-  const deleteResume = useCallback((id: string) => {
-    setResumes((prev) => prev.filter((r) => r.id !== id));
-    logActivity('resume_deleted', { resumeId: id });
-  }, []);
+  
+  const deleteResume = useCallback(
+    async (id: string) => {
+      let filename: string | undefined;
+
+      setResumes((prev) => {
+        const target = prev.find((r) => r.id === id);
+        filename = target?.filename;
+        return prev.filter((r) => r.id !== id);
+      });
+
+      markResumeDeletedLocally(id, filename);
+
+      if (session?.user?.id) {
+        try {
+          const rawDbId = id.replace(/^history-/, '');
+          if (rawDbId) {
+            await (supabase as any).from('tailored_resumes').delete().eq('id', rawDbId);
+          }
+          if (filename) {
+            await (supabase as any)
+              .from('tailored_resumes')
+              .delete()
+              .eq('user_id', session.user.id)
+              .eq('resume_name', filename);
+          }
+        } catch (err) {
+          console.error('Failed to delete resume from Supabase:', err);
+        }
+      }
+
+      logActivity('resume_deleted', { resumeId: id });
+    },
+    [session, markResumeDeletedLocally]
+  );
   const renameResume = useCallback((id: string, name: string) => {
     setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, filename: name } : r)));
   }, []);
