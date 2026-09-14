@@ -1,20 +1,54 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord, TrackedCompany, DiscoveredJob, Application, ApplicationStatus, JobPreferences } from '@/types/resume';
+import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord, TrackedCompany, DiscoveredJob, Application, ApplicationStatus, JobPreferences, CandidateProfile } from '@/types/resume';
 import { calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import type { Session } from '@supabase/supabase-js';
+
+const DEFAULT_CANDIDATE_PROFILE: CandidateProfile = {
+  full_name: '',
+  email: '',
+  phone: '',
+  avatar_url: '',
+  linkedin_url: '',
+  github_url: '',
+  portfolio_url: '',
+  visa_status: 'us_citizen',
+  sponsorship_required: false,
+  years_of_experience: 3,
+  current_location: '',
+  target_job_title: '',
+  bio: '',
+};
+
+const MOCK_LOCAL_SESSION: Session = {
+  access_token: 'mock-local-token',
+  refresh_token: 'mock-refresh-token',
+  expires_in: 3600,
+  token_type: 'bearer',
+  user: {
+    id: 'local-dev-user-id',
+    app_metadata: {},
+    user_metadata: { full_name: 'Zaheer Abbas Shaik' },
+    aud: 'authenticated',
+    created_at: new Date().toISOString(),
+    email: 'zshaik2801@gmail.com',
+  },
+};
 
 interface AppContextType {
   session: Session | null;
   sessionLoading: boolean;
   view: AppView;
   setView: (v: AppView) => void;
+  enterLocalSession: () => void;
   resumes: Resume[];
   addResume: (r: Resume) => void;
   deleteResume: (id: string) => void;
   renameResume: (id: string, name: string) => void;
   updateResumeContent: (id: string, content: ResumeContent) => void;
+  candidateProfile: CandidateProfile;
+  updateCandidateProfile: (updater: CandidateProfile | ((prev: CandidateProfile) => CandidateProfile)) => void;
   currentJob: JobDescription | null;
   setCurrentJob: (j: JobDescription | null) => void;
   matchResults: MatchResult[];
@@ -73,6 +107,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [view, setView] = useState<AppView>('home');
   const [resumes, setResumes] = useState<Resume[]>([]);
+  const [candidateProfile, setCandidateProfileState] = useState<CandidateProfile>(DEFAULT_CANDIDATE_PROFILE);
   const [currentJob, setCurrentJob] = useState<JobDescription | null>(null);
   const [matchResults, setMatchResults] = useState<MatchResult[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
@@ -90,6 +125,71 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [discoveredJobsLoading, setDiscoveredJobsLoading] = useState(false);
   const [applications, setApplications] = useState<Application[]>([]);
   const [applicationsLoading, setApplicationsLoading] = useState(false);
+
+  const enterLocalSession = useCallback(() => {
+    localStorage.setItem('proudcv_local_guest_session', 'true');
+    setSession(MOCK_LOCAL_SESSION);
+    setView('pipeline-progress');
+  }, []);
+
+  // Load initial candidateProfile from localStorage / session
+  const reloadCandidateProfile = useCallback(() => {
+    const userId = session?.user?.id || 'guest';
+    const savedLocal =
+      localStorage.getItem(`candidate_profile_${userId}`) ||
+      localStorage.getItem('candidate_profile_guest') ||
+      localStorage.getItem('candidate_profile');
+
+    const savedAvatar =
+      localStorage.getItem(`candidate_avatar_${userId}`) ||
+      localStorage.getItem('candidate_avatar_guest') ||
+      localStorage.getItem('candidate_avatar');
+
+    let loaded: CandidateProfile = DEFAULT_CANDIDATE_PROFILE;
+    if (savedLocal) {
+      try {
+        loaded = { ...loaded, ...JSON.parse(savedLocal) };
+      } catch (e) {}
+    }
+    if (savedAvatar) {
+      loaded.avatar_url = savedAvatar;
+    }
+    if (!loaded.email && session?.user?.email) {
+      loaded.email = session.user.email;
+    }
+    if (!loaded.full_name && session?.user?.user_metadata?.full_name) {
+      loaded.full_name = session.user.user_metadata.full_name;
+    }
+    setCandidateProfileState(loaded);
+  }, [session]);
+
+  useEffect(() => {
+    reloadCandidateProfile();
+  }, [reloadCandidateProfile]);
+
+  const updateCandidateProfile = useCallback(
+    (updater: CandidateProfile | ((prev: CandidateProfile) => CandidateProfile)) => {
+      setCandidateProfileState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        const userId = session?.user?.id || 'guest';
+
+        localStorage.setItem(`candidate_profile_${userId}`, JSON.stringify(next));
+        localStorage.setItem('candidate_profile_guest', JSON.stringify(next));
+        localStorage.setItem('candidate_profile', JSON.stringify(next));
+
+        if (next.avatar_url) {
+          localStorage.setItem(`candidate_avatar_${userId}`, next.avatar_url);
+          localStorage.setItem('candidate_avatar_guest', next.avatar_url);
+          localStorage.setItem('candidate_avatar', next.avatar_url);
+          window.dispatchEvent(new Event('avatarUpdated'));
+        }
+
+        window.dispatchEvent(new Event('candidateProfileUpdated'));
+        return next;
+      });
+    },
+    [session]
+  );
 
   // Load resumes from tailored_resumes history
   const loadResumesFromHistory = useCallback(async () => {
@@ -138,27 +238,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Session management
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setSessionLoading(false);
-      if (_event === 'SIGNED_IN' && session) {
+    const isLocalGuest = localStorage.getItem('proudcv_local_guest_session') === 'true';
+    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+      if (currentSession) {
+        setSession(currentSession);
+        setSessionLoading(false);
         logActivity('signed_in');
         loadResumesFromHistory();
+      } else if (isLocalGuest || isLocalhost) {
+        setSession(MOCK_LOCAL_SESSION);
+        setSessionLoading(false);
+      } else {
+        setSession(null);
+        setSessionLoading(false);
       }
     });
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setSessionLoading(false);
-      if (session) {
+
+    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
+      if (currentSession) {
+        setSession(currentSession);
         loadResumesFromHistory();
+      } else if (isLocalGuest || isLocalhost) {
+        localStorage.setItem('proudcv_local_guest_session', 'true');
+        setSession(MOCK_LOCAL_SESSION);
+      } else {
+        setSession(null);
       }
+      setSessionLoading(false);
     });
+
     return () => subscription.unsubscribe();
   }, [loadResumesFromHistory]);
 
   const signOut = useCallback(async () => {
+    localStorage.removeItem('proudcv_local_guest_session');
     await logActivity('signed_out');
     await supabase.auth.signOut();
+    setSession(null);
     setView('home');
   }, []);
 
@@ -274,32 +392,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // History
   const fetchHistory = useCallback(async () => {
-    if (!session) return;
     setHistoryLoading(true);
     try {
       let allRecords: any[] = [];
-      let page = 0;
-      const pageSize = 1000;
-      let hasMore = true;
+      if (session) {
+        let page = 0;
+        const pageSize = 1000;
+        let hasMore = true;
 
-      while (hasMore) {
-        const { data, error } = await (supabase as any)
-          .from('tailored_resumes')
-          .select('*')
-          .order('tailored_date', { ascending: false })
-          .range(page * pageSize, (page + 1) * pageSize - 1);
+        while (hasMore) {
+          const { data, error } = await (supabase as any)
+            .from('tailored_resumes')
+            .select('*')
+            .order('tailored_date', { ascending: false })
+            .range(page * pageSize, (page + 1) * pageSize - 1);
 
-        if (error || !data || data.length === 0) {
-          hasMore = false;
-        } else {
-          allRecords = [...allRecords, ...data];
-          if (data.length < pageSize) {
+          if (error || !data || data.length === 0) {
             hasMore = false;
           } else {
-            page++;
+            allRecords = [...allRecords, ...data];
+            if (data.length < pageSize) {
+              hasMore = false;
+            } else {
+              page++;
+            }
           }
         }
       }
+
+      // Merge local tailored resumes from localStorage
+      const local = localStorage.getItem('local_tailored_resumes');
+      if (local) {
+        try {
+          const parsed = JSON.parse(local);
+          if (Array.isArray(parsed)) {
+            const existingIds = new Set(allRecords.map((r) => r.id || `${r.company}_${r.job_title}`));
+            parsed.forEach((rec: any) => {
+              const recKey = rec.id || `${rec.company}_${rec.job_title}`;
+              if (!existingIds.has(recKey)) {
+                allRecords.push(rec);
+              }
+            });
+          }
+        } catch (e) {
+          console.error('Failed to parse local_tailored_resumes:', e);
+        }
+      }
+
+      // Sort records by tailored_date descending
+      allRecords.sort((a, b) => new Date(b.tailored_date || b.created_at || 0).getTime() - new Date(a.tailored_date || a.created_at || 0).getTime());
       setHistoryRecords(allRecords);
     } catch (err) {
       console.error('Failed to fetch history:', err);
@@ -482,7 +623,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider
       value={{
-        session, sessionLoading, view, setView, resumes, addResume, deleteResume, renameResume, updateResumeContent,
+        session, sessionLoading, view, setView, enterLocalSession, resumes, addResume, deleteResume, renameResume, updateResumeContent,
+        candidateProfile, updateCandidateProfile,
         currentJob, setCurrentJob, clearCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,
         generateOptimizations, acceptSuggestion, rejectSuggestion, editSuggestion,

@@ -5,6 +5,7 @@ import Footer from '@/components/rezumy/Footer';
 import LandingPage from '@/components/rezumy/LandingPage';
 import Auth from '@/pages/Auth';
 import { AnimatePresence, motion } from 'framer-motion';
+import { handleOAuthRedirectHash } from '@/lib/googleOAuth';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -66,6 +67,8 @@ import CompanyWatchlist from '@/components/rezumy/CompanyWatchlist';
 import ApplicationPipeline from '@/components/rezumy/ApplicationPipeline';
 import CandidateProfileTab from '@/components/rezumy/CandidateProfileTab';
 import SidebarNavigation from '@/components/rezumy/SidebarNavigation';
+import PipelineProgressTab from '@/components/rezumy/PipelineProgressTab';
+import CandidateOnboardingModal from '@/components/rezumy/CandidateOnboardingModal';
 
 const WaylleChat = lazy(() => import('@/components/rezumy/WaylleChat'));
 
@@ -77,6 +80,18 @@ const LoadingSpinner = () => (
 
 export default function Index() {
   const { view, session, sessionLoading } = useApp();
+  const [onboardingOpen, setOnboardingOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (session?.user?.id) {
+      const userId = session.user.id;
+      const saved = localStorage.getItem(`candidate_profile_${userId}`);
+      const completed = localStorage.getItem(`candidate_onboarding_completed_${userId}`);
+      if (!saved && !completed) {
+        setOnboardingOpen(true);
+      }
+    }
+  }, [session]);
 
   if (sessionLoading) {
     return (
@@ -105,7 +120,7 @@ export default function Index() {
     return <Auth />;
   }
 
-  const isSidebarView = ['dashboard', 'candidate-profile', 'watchlist', 'pipeline', 'history', 'admin'].includes(view);
+  const isSidebarView = ['dashboard', 'pipeline-progress', 'candidate-profile', 'watchlist', 'pipeline', 'history', 'admin'].includes(view);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -126,6 +141,7 @@ export default function Index() {
                       transition={{ duration: 0.15 }}
                     >
                       {view === 'dashboard' && <Dashboard />}
+                      {view === 'pipeline-progress' && <PipelineProgressTab />}
                       {view === 'candidate-profile' && <CandidateProfileTab />}
                       {view === 'watchlist' && <CompanyWatchlist />}
                       {view === 'pipeline' && <ApplicationPipeline />}
@@ -159,6 +175,7 @@ export default function Index() {
       <Suspense fallback={null}>
         <WaylleChat />
       </Suspense>
+      <CandidateOnboardingModal open={onboardingOpen} onOpenChange={setOnboardingOpen} />
     </div>
   );
 }

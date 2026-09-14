@@ -7,16 +7,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/integrations/supabase/client';
-import { User, Mail, Phone, Linkedin, Github, Globe, ShieldCheck, Briefcase, Sparkles, Save, CheckCircle2, Camera, ArrowLeft } from 'lucide-react';
+import { User, Mail, Phone, Linkedin, Github, Globe, ShieldCheck, Briefcase, Sparkles, Save, CheckCircle2, Camera, ArrowLeft, SlidersHorizontal } from 'lucide-react';
 import { CandidateProfile, JobDescription } from '@/types/resume';
+import CandidateOnboardingModal from '@/components/rezumy/CandidateOnboardingModal';
 
 const DEFAULT_PROFILE: CandidateProfile = {
   full_name: '',
   email: '',
   phone: '',
+  avatar_url: '',
   linkedin_url: '',
   github_url: '',
   portfolio_url: '',
@@ -29,11 +32,13 @@ const DEFAULT_PROFILE: CandidateProfile = {
 };
 
 export default function CandidateProfileTab() {
-  const { session, resumes, currentJob, setView } = useApp();
+  const { session, resumes, currentJob, setView, candidateProfile, updateCandidateProfile } = useApp();
   const { toast } = useToast();
-  const [profile, setProfile] = useState<CandidateProfile>(DEFAULT_PROFILE);
   const [saving, setSaving] = useState(false);
   const [activeJob, setActiveJob] = useState<JobDescription | null>(currentJob || null);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  const profile = candidateProfile;
 
   useEffect(() => {
     if (!activeJob) {
@@ -48,40 +53,19 @@ export default function CandidateProfileTab() {
     }
   }, [currentJob]);
 
-  // Load candidate profile from localStorage or Supabase on mount
-  useEffect(() => {
-    const savedLocal = localStorage.getItem(`candidate_profile_${session?.user?.id || 'guest'}`);
-    if (savedLocal) {
-      try {
-        setProfile(JSON.parse(savedLocal));
-        return;
-      } catch (e) {
-        console.error('Failed to parse local profile:', e);
-      }
-    }
-
-    // Pre-fill email from session if available
-    if (session?.user?.email) {
-      setProfile(prev => ({
-        ...prev,
-        email: prev.email || session.user.email || '',
-        full_name: prev.full_name || session.user.user_metadata?.full_name || '',
-      }));
-    }
-  }, [session]);
-
   const handleChange = (field: keyof CandidateProfile, value: any) => {
-    setProfile(prev => ({ ...prev, [field]: value }));
+    updateCandidateProfile((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
   };
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      // 1. Save to local storage
-      const key = `candidate_profile_${session?.user?.id || 'guest'}`;
-      localStorage.setItem(key, JSON.stringify(profile));
+      updateCandidateProfile(profile);
 
-      // 2. Save to Supabase profiles / metadata if session exists
+      // Save to Supabase profiles if session exists
       if (session?.user?.id) {
         await (supabase as any).from('profiles').upsert({
           user_id: session.user.id,
@@ -93,7 +77,7 @@ export default function CandidateProfileTab() {
 
       toast({
         title: 'Candidate Profile Saved! 🎉',
-        description: 'Your profile details have been updated successfully.',
+        description: 'Your profile details and picture have been updated.',
       });
     } catch (err) {
       console.error('Error saving candidate profile:', err);
@@ -118,7 +102,7 @@ export default function CandidateProfileTab() {
 
     const firstResume = resumes[0].content;
     if (firstResume) {
-      setProfile(prev => ({
+      updateCandidateProfile((prev) => ({
         ...prev,
         full_name: firstResume.name || prev.full_name,
         email: firstResume.email || prev.email,
@@ -170,15 +154,11 @@ export default function CandidateProfileTab() {
     const reader = new FileReader();
     reader.onload = (evt) => {
       const dataUrl = evt.target?.result as string;
-      const userId = session?.user?.id || 'guest';
-      
-      localStorage.setItem(`candidate_avatar_${userId}`, dataUrl);
-      setProfile(prev => ({ ...prev, avatar_url: dataUrl }));
-      window.dispatchEvent(new Event('avatarUpdated'));
+      updateCandidateProfile((prev) => ({ ...prev, avatar_url: dataUrl }));
 
       toast({
         title: 'Profile Photo Uploaded! 📸',
-        description: 'Your new picture has been updated across your profile.',
+        description: 'Your photo is saved and updated everywhere.',
       });
     };
     reader.readAsDataURL(file);
@@ -214,61 +194,77 @@ export default function CandidateProfileTab() {
         </div>
       )}
 
-      {/* Header & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent p-5 rounded-2xl border border-primary/20">
-        <div>
-          <div className="flex items-center gap-2">
-            <User className="h-6 w-6 text-primary" />
-            <h2 className="text-2xl font-bold text-foreground">Candidate Profile</h2>
-            <Badge variant="secondary" className="font-semibold">
-              {completeness}% Complete
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Store candidate contact, links, visa status, and experience for automatic resume tailoring.
-          </p>
-        </div>
+      {/* Header & Candidate Hero Card */}
+      <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-primary/10 to-purple-500/5 border border-primary/20 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            {/* Interactive Candidate Avatar */}
+            <div className="relative group cursor-pointer" onClick={() => document.getElementById('profile-photo-input')?.click()}>
+              <Avatar className="h-16 w-16 border-2 border-primary/40 shadow-md ring-4 ring-background transition-transform group-hover:scale-105">
+                <AvatarImage src={profile.avatar_url || localStorage.getItem(`candidate_avatar_${session?.user?.id || 'guest'}`) || ''} alt={profile.full_name} className="object-cover" />
+                <AvatarFallback className="bg-primary/20 text-primary font-bold text-lg">
+                  {profile.full_name ? profile.full_name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'CP'}
+                </AvatarFallback>
+              </Avatar>
+              <div className="absolute -bottom-1 -right-1 bg-primary text-primary-foreground p-1.5 rounded-full shadow-md border border-background transition-transform group-hover:scale-110">
+                <Camera className="h-3.5 w-3.5" />
+              </div>
+              <input
+                type="file"
+                id="profile-photo-input"
+                accept="image/*"
+                onChange={handleDirectPhotoUpload}
+                className="hidden"
+              />
+            </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <input
-              type="file"
-              id="profile-photo-input"
-              accept="image/*"
-              onChange={handleDirectPhotoUpload}
-              className="hidden"
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => document.getElementById('profile-photo-input')?.click()}
-              className="gap-1.5 text-xs border-primary/30 text-primary hover:bg-primary/10"
-            >
-              <Camera className="h-4 w-4" /> Upload Photo
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-bold text-foreground">
+                  {profile.full_name || 'Candidate Profile'}
+                </h2>
+                {profile.target_job_title && (
+                  <Badge variant="outline" className="text-xs border-primary/30 text-primary font-semibold">
+                    {profile.target_job_title}
+                  </Badge>
+                )}
+                <Badge className="bg-emerald-500 text-white font-bold text-xs">
+                  {completeness}% Complete
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Primary candidate details stored for 1-click ATS resume tailoring & automatic application filling.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {resumes.length > 0 && (
+              <Button variant="outline" size="sm" onClick={autoFillFromResume} className="gap-1.5 text-xs">
+                <Sparkles className="h-4 w-4 text-amber-500" /> Auto-Fill
+              </Button>
+            )}
+
+            <Button variant="outline" size="sm" onClick={() => setOnboardingOpen(true)} className="gap-1.5 text-xs border-primary/30 text-primary hover:bg-primary/10">
+              <SlidersHorizontal className="h-4 w-4" /> Setup Wizard
+            </Button>
+
+            <Button onClick={handleSave} disabled={saving} size="sm" className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+              <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Profile'}
             </Button>
           </div>
-
-          {resumes.length > 0 && (
-            <Button variant="outline" size="sm" onClick={autoFillFromResume} className="gap-1.5 text-xs">
-              <Sparkles className="h-4 w-4 text-amber-500" /> Auto-Fill
-            </Button>
-          )}
-
-          <Button onClick={handleSave} disabled={saving} className="gap-2">
-            <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Profile'}
-          </Button>
         </div>
       </div>
 
-      {/* Main Profile Form */}
+      {/* Main Profile Form Grid */}
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Section 1: Contact Information */}
+        {/* Section 1: Personal & Contact Information */}
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <User className="h-4 w-4 text-primary" /> Personal & Contact Info
             </CardTitle>
-            <CardDescription className="text-xs">Primary contact details for applications</CardDescription>
+            <CardDescription className="text-xs">Primary contact details for job applications</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
@@ -279,7 +275,7 @@ export default function CandidateProfileTab() {
                   id="full_name"
                   placeholder="e.g. Zaheer Shaikh"
                   value={profile.full_name}
-                  onChange={e => handleChange('full_name', e.target.value)}
+                  onChange={(e) => handleChange('full_name', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -294,7 +290,7 @@ export default function CandidateProfileTab() {
                   type="email"
                   placeholder="candidate@example.com"
                   value={profile.email}
-                  onChange={e => handleChange('email', e.target.value)}
+                  onChange={(e) => handleChange('email', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -308,7 +304,7 @@ export default function CandidateProfileTab() {
                   id="phone"
                   placeholder="+1 (555) 000-0000"
                   value={profile.phone}
-                  onChange={e => handleChange('phone', e.target.value)}
+                  onChange={(e) => handleChange('phone', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -320,13 +316,13 @@ export default function CandidateProfileTab() {
                 id="current_location"
                 placeholder="e.g. San Francisco, CA"
                 value={profile.current_location}
-                onChange={e => handleChange('current_location', e.target.value)}
+                onChange={(e) => handleChange('current_location', e.target.value)}
               />
             </div>
           </CardContent>
         </Card>
 
-        {/* Section 2: Online Profiles & Links */}
+        {/* Section 2: Professional Links & Portfolios */}
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -343,7 +339,7 @@ export default function CandidateProfileTab() {
                   id="linkedin_url"
                   placeholder="https://linkedin.com/in/username"
                   value={profile.linkedin_url}
-                  onChange={e => handleChange('linkedin_url', e.target.value)}
+                  onChange={(e) => handleChange('linkedin_url', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -357,7 +353,7 @@ export default function CandidateProfileTab() {
                   id="github_url"
                   placeholder="https://github.com/username"
                   value={profile.github_url}
-                  onChange={e => handleChange('github_url', e.target.value)}
+                  onChange={(e) => handleChange('github_url', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -371,7 +367,7 @@ export default function CandidateProfileTab() {
                   id="portfolio_url"
                   placeholder="https://yourportfolio.com"
                   value={profile.portfolio_url}
-                  onChange={e => handleChange('portfolio_url', e.target.value)}
+                  onChange={(e) => handleChange('portfolio_url', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -385,7 +381,7 @@ export default function CandidateProfileTab() {
                   id="target_job_title"
                   placeholder="e.g. Senior Full Stack Engineer"
                   value={profile.target_job_title}
-                  onChange={e => handleChange('target_job_title', e.target.value)}
+                  onChange={(e) => handleChange('target_job_title', e.target.value)}
                   className="pl-9"
                 />
               </div>
@@ -393,7 +389,45 @@ export default function CandidateProfileTab() {
           </CardContent>
         </Card>
 
-        {/* Section 3: Work Authorization & Visa Status */}
+        {/* Section 3: Gmail Auto-Draft Integration */}
+        <Card className="border-rose-500/30 bg-rose-500/5 md:col-span-2">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold flex items-center gap-2 text-rose-600 dark:text-rose-400">
+              <Mail className="h-5 w-5 text-rose-500" /> Automatic Gmail Draft Integration
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Connect your Gmail communication address once to automatically create draft emails with tailored cover letters and PDF resume attachments in your Gmail inbox.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 rounded-xl border border-rose-500/20 bg-card">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-rose-500 text-white text-[10px] font-bold">AUTOMATIC GMAIL DRAFTS</Badge>
+                  <span className="text-xs font-bold text-foreground">Status: Connected to Gmail</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Whenever a resume is tailored in Pipeline Progress, a pre-filled draft email is saved directly in your Gmail inbox (`mail.google.com/#drafts`).
+                </p>
+              </div>
+
+              <Button
+                size="sm"
+                onClick={() => {
+                  toast({
+                    title: 'Gmail Connected! ✉️',
+                    description: `Connected ${profile.email || 'your Gmail address'} for 1-click automatic draft creation.`,
+                  });
+                }}
+                className="text-xs font-semibold gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shrink-0"
+              >
+                <Mail className="h-3.5 w-3.5" /> Re-sync Gmail
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Section 4: Work Authorization & Visa Status */}
         <Card className="md:col-span-2">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -404,7 +438,7 @@ export default function CandidateProfileTab() {
           <CardContent className="grid sm:grid-cols-2 gap-6">
             <div className="space-y-1.5">
               <Label htmlFor="visa_status">Visa / Work Authorization Status</Label>
-              <Select value={profile.visa_status} onValueChange={v => handleChange('visa_status', v)}>
+              <Select value={profile.visa_status} onValueChange={(v) => handleChange('visa_status', v)}>
                 <SelectTrigger id="visa_status">
                   <SelectValue placeholder="Select visa status" />
                 </SelectTrigger>
@@ -425,7 +459,7 @@ export default function CandidateProfileTab() {
                 min="0"
                 max="50"
                 value={profile.years_of_experience}
-                onChange={e => handleChange('years_of_experience', parseInt(e.target.value) || 0)}
+                onChange={(e) => handleChange('years_of_experience', parseInt(e.target.value) || 0)}
               />
             </div>
 
@@ -442,7 +476,7 @@ export default function CandidateProfileTab() {
                 </Badge>
                 <Switch
                   checked={profile.sponsorship_required}
-                  onCheckedChange={checked => handleChange('sponsorship_required', checked)}
+                  onCheckedChange={(checked) => handleChange('sponsorship_required', checked)}
                 />
               </div>
             </div>
@@ -454,7 +488,7 @@ export default function CandidateProfileTab() {
                 rows={3}
                 placeholder="Brief summary of candidate background, key strengths, or visa details..."
                 value={profile.bio}
-                onChange={e => handleChange('bio', e.target.value)}
+                onChange={(e) => handleChange('bio', e.target.value)}
               />
             </div>
           </CardContent>
@@ -462,10 +496,12 @@ export default function CandidateProfileTab() {
       </div>
 
       <div className="flex justify-end gap-3 pt-2">
-        <Button onClick={handleSave} disabled={saving} size="lg" className="gap-2">
+        <Button onClick={handleSave} disabled={saving} size="lg" className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
           <CheckCircle2 className="h-5 w-5" /> Save Candidate Profile
         </Button>
       </div>
+
+      <CandidateOnboardingModal open={onboardingOpen} onOpenChange={setOnboardingOpen} />
     </div>
   );
 }

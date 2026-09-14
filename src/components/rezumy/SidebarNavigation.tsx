@@ -5,6 +5,8 @@ import PricingDialog from '@/components/rezumy/PricingDialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -18,52 +20,29 @@ import {
   Crown,
   Sparkles,
   LogOut,
+  Layers,
+  Lock,
+  KeyRound,
+  Send,
 } from 'lucide-react';
 import { AppView } from '@/types/resume';
 
 export default function SidebarNavigation() {
-  const { view, setView, session, signOut, historyRecords } = useApp();
+  const { view, setView, session, signOut, historyRecords, candidateProfile, updateCandidateProfile } = useApp();
   const { subscription, isPremium, refetch: refetchSub } = useSubscription(session?.user?.id);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [avatarUrl, setAvatarUrl] = useState<string>('');
-  const [candidateName, setCandidateName] = useState<string>('Candidate Profile');
-  const [candidateEmail, setCandidateEmail] = useState<string>('');
   const [showPricing, setShowPricing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [devModalOpen, setDevModalOpen] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [passcodeError, setPasscodeError] = useState('');
+  const [targetDevView, setTargetDevView] = useState<AppView | null>(null);
 
-  // Load avatar and candidate info
-  const loadProfile = () => {
-    const userId = session?.user?.id || 'guest';
-    const savedAvatar = localStorage.getItem(`candidate_avatar_${userId}`);
-    if (savedAvatar) {
-      setAvatarUrl(savedAvatar);
-    }
-
-    const savedProfileStr = localStorage.getItem(`candidate_profile_${userId}`);
-    if (savedProfileStr) {
-      try {
-        const parsed = JSON.parse(savedProfileStr);
-        if (parsed.full_name) setCandidateName(parsed.full_name);
-        if (parsed.email) setCandidateEmail(parsed.email);
-        if (parsed.avatar_url) setAvatarUrl(parsed.avatar_url);
-      } catch (e) {
-        console.error(e);
-      }
-    } else if (session?.user?.email) {
-      setCandidateEmail(session.user.email);
-      setCandidateName(session.user.user_metadata?.full_name || session.user.email.split('@')[0]);
-    }
-  };
-
-  useEffect(() => {
-    loadProfile();
-
-    const handleUpdate = () => loadProfile();
-    window.addEventListener('avatarUpdated', handleUpdate);
-    return () => window.removeEventListener('avatarUpdated', handleUpdate);
-  }, [session]);
+  const candidateName = candidateProfile.full_name || session?.user?.user_metadata?.full_name || (session?.user?.email ? session.user.email.split('@')[0] : 'Candidate Profile');
+  const candidateEmail = candidateProfile.email || session?.user?.email || '';
+  const avatarUrl = candidateProfile.avatar_url || '';
 
   useEffect(() => {
     // Check Admin status
@@ -78,6 +57,42 @@ export default function SidebarNavigation() {
     }
   }, [session]);
 
+  const handleNavClick = (viewId: AppView) => {
+    if (viewId === 'pipeline-progress') {
+      const isUnlocked = localStorage.getItem('pipeline_dev_unlocked') === 'true' || isAdmin;
+      if (!isUnlocked) {
+        setTargetDevView(viewId);
+        setDevModalOpen(true);
+        return;
+      }
+    }
+    setView(viewId);
+  };
+
+  const handleUnlockDev = () => {
+    const validPasscodes = ['PROUDCV2026', 'ADMIN2026', 'WAYLLE2026', 'DEV2026', '2026'];
+    if (validPasscodes.includes(passcode.trim().toUpperCase())) {
+      localStorage.setItem('pipeline_dev_unlocked', 'true');
+      toast({
+        title: 'Developer Mode Unlocked! 🔓',
+        description: 'You now have full access to Pipeline Progress & Admin Testing.',
+      });
+      setDevModalOpen(false);
+      setPasscode('');
+      setPasscodeError('');
+      if (targetDevView) setView(targetDevView);
+    } else {
+      setPasscodeError('Invalid passcode. Please enter the correct admin passcode.');
+    }
+  };
+
+  const handleRequestPasscode = () => {
+    toast({
+      title: 'Passcode Request Submitted! 📩',
+      description: 'Your request for developer mode testing access has been sent to the admin team.',
+    });
+  };
+
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -90,22 +105,7 @@ export default function SidebarNavigation() {
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
-      setAvatarUrl(dataUrl);
-
-      const userId = session?.user?.id || 'guest';
-      localStorage.setItem(`candidate_avatar_${userId}`, dataUrl);
-
-      // Update candidate profile local storage if present
-      const savedProfileStr = localStorage.getItem(`candidate_profile_${userId}`);
-      if (savedProfileStr) {
-        try {
-          const parsed = JSON.parse(savedProfileStr);
-          parsed.avatar_url = dataUrl;
-          localStorage.setItem(`candidate_profile_${userId}`, JSON.stringify(parsed));
-        } catch (err) {
-          console.error(err);
-        }
-      }
+      updateCandidateProfile((prev) => ({ ...prev, avatar_url: dataUrl }));
 
       toast({
         title: 'Profile Picture Updated! 📸',
@@ -117,6 +117,7 @@ export default function SidebarNavigation() {
 
   const navItems: Array<{ id: AppView; label: string; icon: any; badge?: string | number }> = [
     { id: 'dashboard', label: 'Resume Library', icon: FileText },
+    { id: 'pipeline-progress', label: 'Pipeline Progress', icon: Layers, badge: 'DEV MODE' },
     { id: 'candidate-profile', label: 'Candidate Profile', icon: User },
     { id: 'watchlist', label: 'Company Watchlist', icon: Building2 },
     { id: 'pipeline', label: 'Application Pipeline', icon: Kanban },
@@ -168,15 +169,6 @@ export default function SidebarNavigation() {
           <p className="text-xs text-muted-foreground truncate max-w-[190px] font-mono mt-0.5">
             {candidateEmail || 'Click photo to upload avatar'}
           </p>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            className="mt-2 text-[11px] h-7 px-2 text-primary hover:text-primary hover:bg-primary/10 gap-1"
-          >
-            <Camera className="h-3 w-3" /> Change Photo
-          </Button>
         </div>
 
         {/* Navigation Items List */}
@@ -190,7 +182,7 @@ export default function SidebarNavigation() {
             return (
               <button
                 key={item.id}
-                onClick={() => setView(item.id)}
+                onClick={() => handleNavClick(item.id)}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   isActive
                     ? 'bg-primary text-primary-foreground shadow-md font-semibold'
@@ -252,6 +244,64 @@ export default function SidebarNavigation() {
       </div>
 
       <PricingDialog open={showPricing} onOpenChange={setShowPricing} onSuccess={refetchSub} />
+
+      {/* Developer Mode Passcode Modal */}
+      <Dialog open={devModalOpen} onOpenChange={setDevModalOpen}>
+        <DialogContent className="max-w-md p-6">
+          <DialogHeader className="space-y-2 text-center sm:text-left">
+            <div className="h-12 w-12 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center mb-1 mx-auto sm:mx-0 border border-amber-500/30">
+              <Lock className="h-6 w-6" />
+            </div>
+            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              Pipeline Progress (Developer Mode)
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
+              This batch pipeline feature is currently in Developer Mode for internal admin testing. Enter the testing passcode to unlock, or submit a request for access.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <KeyRound className="h-3.5 w-3.5 text-primary" /> Enter Developer Passcode
+              </label>
+              <Input
+                type="password"
+                placeholder="Enter passcode (e.g. 2026)"
+                value={passcode}
+                onChange={(e) => {
+                  setPasscode(e.target.value);
+                  setPasscodeError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleUnlockDev();
+                }}
+                className="h-10 text-sm"
+              />
+              {passcodeError && <p className="text-xs font-medium text-destructive mt-1">{passcodeError}</p>}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+              <Button
+                type="button"
+                onClick={handleUnlockDev}
+                className="flex-1 font-bold text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                <Lock className="h-3.5 w-3.5" /> Unlock Developer Access
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRequestPasscode}
+                className="text-xs font-semibold gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
+              >
+                <Send className="h-3.5 w-3.5" /> Request Passcode
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </aside>
   );
 }

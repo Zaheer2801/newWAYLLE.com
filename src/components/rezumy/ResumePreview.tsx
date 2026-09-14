@@ -14,10 +14,10 @@ import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 
 export default function ResumePreview() {
-  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session } = useApp();
+  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session, pendingResume, resumes } = useApp();
   const { toast } = useToast();
   const { canCreateResume, remaining, incrementUsage } = useSubscription(session?.user?.id);
-  const resume = getSelectedResume();
+  const resume = getSelectedResume() || (pendingResume ? { id: 'pending', filename: 'Tailored Resume', uploadDate: '', fileSize: '', lastModified: '', content: pendingResume } : resumes[0]);
   const resumeRef = useRef<HTMLDivElement>(null);
   const [coverLetter, setCoverLetter] = useState<string | null>(null);
   const [coverLetterOpen, setCoverLetterOpen] = useState(false);
@@ -27,7 +27,13 @@ export default function ResumePreview() {
   const [hasSaved, setHasSaved] = useState(false);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
 
-  if (!resume) return null;
+  if (!resume) return (
+    <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 p-8 text-center">
+      <h3 className="text-xl font-bold text-foreground">No Resume Available for Preview</h3>
+      <p className="text-xs text-muted-foreground">Please select or upload a resume to view.</p>
+      <Button onClick={() => setView('dashboard')}>Back to Resume Library</Button>
+    </div>
+  );
   const content = resume.content;
 
   const getSummaryText = () => {

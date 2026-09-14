@@ -96,7 +96,31 @@ export interface TailoredResumeRecord {
   created_at: string;
 }
 
-export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin' | 'watchlist' | 'pipeline' | 'candidate-profile';
+export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin' | 'watchlist' | 'pipeline' | 'candidate-profile' | 'pipeline-progress';
+
+export type TemplateStyle = 'ats-standard' | 'modern-tech' | 'executive-classic' | 'minimalist';
+
+export interface BatchJobItem {
+  id: string;
+  url: string;
+  status: 'pending' | 'extracting' | 'extracted' | 'blocked' | 'failed' | 'generating' | 'generated';
+  job?: JobDescription;
+  errorMessage?: string;
+  eligibility?: {
+    tier: 'eligible' | 'partially_eligible' | 'not_eligible';
+    candidateExp: number;
+    requiredExp: number;
+    expGap: number;
+    sponsorshipMismatch: boolean;
+    reasons: string[];
+  };
+  overrideRequiredExp?: number;
+  selectedTemplate: TemplateStyle;
+  tailoredScore?: number;
+  tailoredResume?: ResumeContent;
+  createdAt?: string;
+  appliedState?: 'not_applied' | 'applied';
+}
 
 export interface CandidateProfile {
   full_name: string;
