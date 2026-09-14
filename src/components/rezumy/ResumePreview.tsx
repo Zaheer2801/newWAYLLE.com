@@ -12,6 +12,7 @@ import ScorePanel from './ScorePanel';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import { TemplateStyle } from '@/types/resume';
+import { cleanSpacedText } from '@/lib/pdfTextExtractor';
 import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 
@@ -48,16 +49,16 @@ export default function ResumePreview() {
 
   const getSummaryText = () => {
     const sug = suggestions.find((s) => s.section === 'summary');
-    if (sug?.status === 'accepted') return sug.suggestedText;
-    return content.summary;
+    const raw = sug?.status === 'accepted' ? sug.suggestedText : content.summary;
+    return cleanSpacedText(raw);
   };
 
   const getBulletText = (expIdx: number, bulletIdx: number, original: string) => {
     const sug = suggestions.find(
       (s) => s.section === 'experience' && s.experienceIndex === expIdx && s.bulletIndex === bulletIdx
     );
-    if (sug?.status === 'accepted') return sug.suggestedText;
-    return original;
+    const raw = sug?.status === 'accepted' ? sug.suggestedText : original;
+    return cleanSpacedText(raw);
   };
 
   const handleDownloadPDF = () => {

@@ -18,6 +18,7 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { getFunctionErrorMessage } from '@/lib/functionError';
+import { extractTextFromFile } from '@/lib/pdfTextExtractor';
 import { CandidateProfile, Resume, ResumeContent } from '@/types/resume';
 import {
   User,
@@ -97,31 +98,7 @@ export default function CandidateOnboardingModal({
     }
   }, [session, open]);
 
-  const extractTextFromFile = async (file: File): Promise<string> => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext === 'pdf') {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const pages: string[] = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-        pages.push(content.items.map((item: any) => item.str).join(' '));
-      }
-      return pages.join('\n\n');
-    }
-    if (ext === 'docx' || ext === 'doc') {
-      const arrayBuffer = await file.arrayBuffer();
-      const result = await mammoth.extractRawText({ arrayBuffer });
-      return result.value;
-    }
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => resolve((e.target?.result as string) || '');
-      reader.onerror = () => resolve('');
-      reader.readAsText(file);
-    });
-  };
+
 
   const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;

@@ -14,14 +14,11 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import { getFunctionErrorMessage } from '@/lib/functionError';
+import { extractTextFromFile } from '@/lib/pdfTextExtractor';
 import StickFigureAnimation from './StickFigureAnimation';
-import * as pdfjsLib from 'pdfjs-dist';
-import mammoth from 'mammoth';
 
 import JobEligibilityModal from './JobEligibilityModal';
 import { CandidateProfile } from '@/types/resume';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs`;
 
 type ResumeSource = 'choose' | 'history' | 'upload';
 
@@ -180,31 +177,7 @@ export default function JobIntake() {
     }
   };
 
-  const extractTextFromFile = async (file: File): Promise<string> => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext === 'pdf') {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const pages: string[] = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-        pages.push(content.items.map((item: any) => item.str).join(' '));
-      }
-      return pages.join('\n\n');
-    }
-    if (ext === 'docx' || ext === 'doc') {
-      const arrayBuffer = await file.arrayBuffer();
-      const result = await mammoth.extractRawText({ arrayBuffer });
-      return result.value;
-    }
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => resolve((e.target?.result as string) || '');
-      reader.onerror = () => resolve('');
-      reader.readAsText(file);
-    });
-  };
+import { extractTextFromFile } from '@/lib/pdfTextExtractor';
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
