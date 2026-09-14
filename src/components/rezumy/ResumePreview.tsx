@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { Download, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, Send, FileText, FileDown } from 'lucide-react';
+import { Download, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, Send, FileText, FileDown, Layout } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
@@ -10,8 +11,16 @@ import { useSubscription } from '@/hooks/useSubscription';
 import ScorePanel from './ScorePanel';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
+import { TemplateStyle } from '@/types/resume';
 import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
+
+const TEMPLATE_OPTIONS: Array<{ id: TemplateStyle; label: string; description: string }> = [
+  { id: 'ats-standard', label: 'ATS Standard Clean', description: 'Classic 1-column layout with right-aligned dates & high ATS compatibility' },
+  { id: 'modern-tech', label: 'Modern Tech', description: 'Sleek modern styling with skill badges & primary accents' },
+  { id: 'executive-classic', label: 'Executive Classic', description: 'Formal serif typography & elegant divider rules' },
+  { id: 'minimalist', label: 'Minimalist', description: 'Ultra-clean, high-density 1-page compact layout' },
+];
 
 export default function ResumePreview() {
   const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session, pendingResume, resumes } = useApp();
@@ -19,6 +28,7 @@ export default function ResumePreview() {
   const { canCreateResume, remaining, incrementUsage } = useSubscription(session?.user?.id);
   const resume = getSelectedResume() || (pendingResume ? { id: 'pending', filename: 'Tailored Resume', uploadDate: '', fileSize: '', lastModified: '', content: pendingResume } : resumes[0]);
   const resumeRef = useRef<HTMLDivElement>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateStyle>('ats-standard');
   const [coverLetter, setCoverLetter] = useState<string | null>(null);
   const [coverLetterOpen, setCoverLetterOpen] = useState(false);
   const [coverLetterEditing, setCoverLetterEditing] = useState(false);
@@ -54,199 +64,255 @@ export default function ResumePreview() {
     toast({ title: 'Generating PDF...', description: 'Please wait a moment.' });
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
-    const margin = 20;
+    const margin = selectedTemplate === 'minimalist' ? 15 : 20;
     const usableWidth = pageWidth - margin * 2;
-    let y = 20;
+    let y = margin;
+
+    const fontName = selectedTemplate === 'executive-classic' ? 'times' : 'helvetica';
+    const primaryRGB = selectedTemplate === 'modern-tech' ? [15, 118, 110] : [33, 37, 41];
 
     const checkPage = (needed: number) => {
-      if (y + needed > 270) { doc.addPage(); y = 20; }
+      if (y + needed > 275) { doc.addPage(); y = margin; }
     };
 
-    doc.setFontSize(18);
-    doc.setFont('helvetica', 'bold');
-    doc.text(content.name, pageWidth / 2, y, { align: 'center' });
+    doc.setFontSize(selectedTemplate === 'modern-tech' ? 20 : 18);
+    doc.setFont(fontName, 'bold');
+    doc.setTextColor(primaryRGB[0], primaryRGB[1], primaryRGB[2]);
+    doc.text(content.name, selectedTemplate === 'modern-tech' ? margin : pageWidth / 2, y, {
+      align: selectedTemplate === 'modern-tech' ? 'left' : 'center',
+    });
     y += 7;
 
     doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(fontName, 'normal');
+    doc.setTextColor(100, 100, 100);
     const contactLine = [content.location, content.email, content.phone, content.linkedin].filter(Boolean).join(' • ');
-    doc.text(contactLine, pageWidth / 2, y, { align: 'center' });
+    doc.text(contactLine, selectedTemplate === 'modern-tech' ? margin : pageWidth / 2, y, {
+      align: selectedTemplate === 'modern-tech' ? 'left' : 'center',
+    });
     y += 10;
 
     const addSection = (title: string) => {
       checkPage(12);
       doc.setFontSize(11);
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(fontName, 'bold');
+      doc.setTextColor(primaryRGB[0], primaryRGB[1], primaryRGB[2]);
       doc.text(title.toUpperCase(), margin, y);
-      y += 1;
-      doc.setDrawColor(41, 98, 255);
-      doc.setLineWidth(0.5);
+      y += 1.5;
+      doc.setDrawColor(primaryRGB[0], primaryRGB[1], primaryRGB[2]);
+      doc.setLineWidth(selectedTemplate === 'executive-classic' ? 0.75 : 0.5);
       doc.line(margin, y, pageWidth - margin, y);
       y += 6;
+      doc.setTextColor(30, 30, 30);
     };
 
-    addSection('Professional Summary');
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    const summaryLines = doc.splitTextToSize(getSummaryText(), usableWidth);
-    checkPage(summaryLines.length * 5);
-    doc.text(summaryLines, margin, y);
-    y += summaryLines.length * 5 + 4;
+    if (getSummaryText()) {
+      addSection('Professional Summary');
+      doc.setFontSize(9.5);
+      doc.setFont(fontName, 'normal');
+      const summaryLines = doc.splitTextToSize(getSummaryText(), usableWidth);
+      checkPage(summaryLines.length * 5);
+      doc.text(summaryLines, margin, y);
+      y += summaryLines.length * 5 + 4;
+    }
 
-    addSection('Professional Experience');
-    content.experience.forEach((exp, expIdx) => {
-      checkPage(15);
-      doc.setFontSize(11);
-      doc.setFont('helvetica', 'bold');
-      doc.text(exp.title, margin, y);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
-      doc.text(exp.dateRange, pageWidth - margin, y, { align: 'right' });
-      y += 5;
-      doc.text(`${exp.company} | ${exp.location}`, margin, y);
-      y += 5;
+    if (content.experience && content.experience.length > 0) {
+      addSection('Professional Experience');
+      content.experience.forEach((exp, expIdx) => {
+        checkPage(15);
+        doc.setFontSize(10.5);
+        doc.setFont(fontName, 'bold');
+        doc.setTextColor(20, 20, 20);
+        doc.text(exp.title, margin, y);
+        if (exp.dateRange) {
+          doc.setFont(fontName, 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(90, 90, 90);
+          doc.text(exp.dateRange, pageWidth - margin, y, { align: 'right' });
+        }
+        y += 4.5;
+        doc.setFont(fontName, 'italic');
+        doc.setFontSize(9);
+        doc.setTextColor(80, 80, 80);
+        doc.text(`${exp.company}${exp.location ? ` • ${exp.location}` : ''}`, margin, y);
+        y += 5;
 
-      exp.bullets.forEach((bullet, bulletIdx) => {
-        const text = `• ${getBulletText(expIdx, bulletIdx, bullet)}`;
-        doc.setFontSize(10);
-        const lines = doc.splitTextToSize(text, usableWidth - 2);
-        checkPage(lines.length * 5);
-        doc.text(lines, margin + 2, y);
-        y += lines.length * 5;
+        doc.setFont(fontName, 'normal');
+        doc.setTextColor(30, 30, 30);
+        exp.bullets.forEach((bullet, bulletIdx) => {
+          const text = `• ${getBulletText(expIdx, bulletIdx, bullet)}`;
+          doc.setFontSize(9.5);
+          const lines = doc.splitTextToSize(text, usableWidth - 3);
+          checkPage(lines.length * 4.5);
+          doc.text(lines, margin + 2, y);
+          y += lines.length * 4.5 + 1;
+        });
+        y += 2.5;
       });
-      y += 3;
-    });
+    }
 
-    addSection('Education');
-    content.education.forEach((edu) => {
-      checkPage(10);
-      doc.setFontSize(11);
-      doc.setFont('helvetica', 'bold');
-      doc.text(edu.degree, margin, y);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
-      doc.text(edu.year, pageWidth - margin, y, { align: 'right' });
-      y += 5;
-      doc.text(`${edu.university} • ${edu.location}`, margin, y);
-      y += 7;
-    });
+    if (content.education && content.education.length > 0) {
+      addSection('Education');
+      content.education.forEach((edu) => {
+        checkPage(10);
+        doc.setFontSize(10.5);
+        doc.setFont(fontName, 'bold');
+        doc.setTextColor(20, 20, 20);
+        doc.text(edu.degree, margin, y);
+        if (edu.year) {
+          doc.setFont(fontName, 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(90, 90, 90);
+          doc.text(edu.year, pageWidth - margin, y, { align: 'right' });
+        }
+        y += 4.5;
+        doc.setFont(fontName, 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(80, 80, 80);
+        doc.text(`${edu.university}${edu.location ? ` • ${edu.location}` : ''}`, margin, y);
+        y += 6;
+      });
+    }
 
-    addSection('Skills');
-    content.skills.forEach((cat) => {
-      checkPage(7);
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'bold');
-      doc.text(`${cat.category}: `, margin, y);
-      const catWidth = doc.getTextWidth(`${cat.category}: `);
-      doc.setFont('helvetica', 'normal');
-      const skillLines = doc.splitTextToSize(cat.skills.join(', '), usableWidth - catWidth);
-      doc.text(skillLines, margin + catWidth, y);
-      y += skillLines.length * 5 + 2;
-    });
+    if (content.skills && content.skills.length > 0) {
+      addSection('Skills & Technical Expertise');
+      content.skills.forEach((cat) => {
+        checkPage(7);
+        doc.setFontSize(9.5);
+        doc.setFont(fontName, 'bold');
+        doc.setTextColor(20, 20, 20);
+        doc.text(`${cat.category}: `, margin, y);
+        const catWidth = doc.getTextWidth(`${cat.category}: `);
+        doc.setFont(fontName, 'normal');
+        doc.setTextColor(50, 50, 50);
+        const skillLines = doc.splitTextToSize(cat.skills.join(', '), usableWidth - catWidth);
+        doc.text(skillLines, margin + catWidth, y);
+        y += skillLines.length * 4.5 + 2;
+      });
+    }
 
-    if (content.certifications.length > 0) {
+    if (content.certifications && content.certifications.length > 0) {
       addSection('Certifications');
       content.certifications.forEach((cert) => {
-        checkPage(7);
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
+        checkPage(6);
+        doc.setFontSize(9.5);
+        doc.setFont(fontName, 'normal');
+        doc.setTextColor(30, 30, 30);
         doc.text(`• ${cert}`, margin, y);
-        y += 5;
+        y += 4.5;
       });
     }
 
     doc.save(`${content.name.replace(/\s+/g, '_')}_Resume.pdf`);
-    toast({ title: 'PDF Downloaded!', description: 'Your resume has been saved.' });
-    logActivity('resume_downloaded', { format: 'pdf', resumeName: resume.filename });
+    toast({ title: 'PDF Downloaded!', description: `Your resume has been saved in ${TEMPLATE_OPTIONS.find(t => t.id === selectedTemplate)?.label || 'ATS'} format.` });
+    logActivity('resume_downloaded', { format: 'pdf', template: selectedTemplate, resumeName: resume.filename });
   };
 
   const handleDownloadDOCX = async () => {
     toast({ title: 'Generating DOCX...', description: 'Please wait a moment.' });
 
+    const font = selectedTemplate === 'executive-classic' ? 'Times New Roman' : 'Calibri';
+    const primaryColor = selectedTemplate === 'modern-tech' ? '0F766E' : '222222';
+
     const sectionTitle = (text: string) =>
       new Paragraph({
-        children: [new TextRun({ text: text.toUpperCase(), bold: true, size: 22, font: 'Calibri' })],
-        spacing: { before: 300, after: 100 },
-        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '2962FF' } },
+        children: [new TextRun({ text: text.toUpperCase(), bold: true, size: 22, font, color: primaryColor })],
+        spacing: { before: 280, after: 100 },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: primaryColor } },
       });
 
     const children: any[] = [
       new Paragraph({
-        children: [new TextRun({ text: content.name, bold: true, size: 36, font: 'Calibri' })],
-        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: content.name, bold: true, size: 36, font, color: primaryColor })],
+        alignment: selectedTemplate === 'modern-tech' ? AlignmentType.LEFT : AlignmentType.CENTER,
       }),
       new Paragraph({
         children: [new TextRun({
           text: [content.location, content.email, content.phone, content.linkedin].filter(Boolean).join(' • '),
-          size: 18, font: 'Calibri', color: '666666',
+          size: 18, font, color: '666666',
         })],
-        alignment: AlignmentType.CENTER,
+        alignment: selectedTemplate === 'modern-tech' ? AlignmentType.LEFT : AlignmentType.CENTER,
         spacing: { after: 200 },
       }),
-      sectionTitle('Professional Summary'),
-      new Paragraph({
-        children: [new TextRun({ text: getSummaryText(), size: 20, font: 'Calibri' })],
-        spacing: { after: 200 },
-      }),
-      sectionTitle('Professional Experience'),
     ];
 
-    content.experience.forEach((exp, expIdx) => {
+    if (getSummaryText()) {
       children.push(
+        sectionTitle('Professional Summary'),
         new Paragraph({
-          children: [
-            new TextRun({ text: exp.title, bold: true, size: 22, font: 'Calibri' }),
-            new TextRun({ text: `\t${exp.dateRange}`, size: 18, font: 'Calibri', color: '666666' }),
-          ],
-          spacing: { before: 200 },
-        }),
-        new Paragraph({
-          children: [new TextRun({ text: `${exp.company} | ${exp.location}`, size: 18, font: 'Calibri', color: '666666' })],
+          children: [new TextRun({ text: getSummaryText(), size: 20, font })],
+          spacing: { after: 180 },
         })
       );
-      exp.bullets.forEach((bullet, bulletIdx) => {
+    }
+
+    if (content.experience && content.experience.length > 0) {
+      children.push(sectionTitle('Professional Experience'));
+      content.experience.forEach((exp, expIdx) => {
         children.push(
           new Paragraph({
-            children: [new TextRun({ text: getBulletText(expIdx, bulletIdx, bullet), size: 20, font: 'Calibri' })],
-            bullet: { level: 0 },
+            children: [
+              new TextRun({ text: exp.title, bold: true, size: 22, font }),
+              new TextRun({ text: `\t${exp.dateRange || ''}`, size: 18, font, color: '666666' }),
+            ],
+            spacing: { before: 180 },
+          }),
+          new Paragraph({
+            children: [new TextRun({ text: `${exp.company}${exp.location ? ` | ${exp.location}` : ''}`, italics: true, size: 18, font, color: '666666' })],
+            spacing: { after: 80 },
+          })
+        );
+        exp.bullets.forEach((bullet, bulletIdx) => {
+          children.push(
+            new Paragraph({
+              children: [new TextRun({ text: getBulletText(expIdx, bulletIdx, bullet), size: 20, font })],
+              bullet: { level: 0 },
+            })
+          );
+        });
+      });
+    }
+
+    if (content.education && content.education.length > 0) {
+      children.push(sectionTitle('Education'));
+      content.education.forEach((edu) => {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: edu.degree, bold: true, size: 22, font }),
+              new TextRun({ text: `\t${edu.year || ''}`, size: 18, font, color: '666666' }),
+            ],
+            spacing: { before: 150 },
+          }),
+          new Paragraph({
+            children: [new TextRun({ text: `${edu.university}${edu.location ? ` • ${edu.location}` : ''}`, size: 18, font, color: '666666' })],
+            spacing: { after: 100 },
           })
         );
       });
-    });
+    }
 
-    children.push(sectionTitle('Education'));
-    content.education.forEach((edu) => {
-      children.push(
-        new Paragraph({
-          children: [
-            new TextRun({ text: edu.degree, bold: true, size: 22, font: 'Calibri' }),
-            new TextRun({ text: `\t${edu.year}`, size: 18, font: 'Calibri', color: '666666' }),
-          ],
-        }),
-        new Paragraph({
-          children: [new TextRun({ text: `${edu.university} • ${edu.location}`, size: 18, font: 'Calibri', color: '666666' })],
-        })
-      );
-    });
+    if (content.skills && content.skills.length > 0) {
+      children.push(sectionTitle('Skills & Technical Expertise'));
+      content.skills.forEach((cat) => {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: `${cat.category}: `, bold: true, size: 20, font }),
+              new TextRun({ text: cat.skills.join(', '), size: 20, font }),
+            ],
+            spacing: { after: 60 },
+          })
+        );
+      });
+    }
 
-    children.push(sectionTitle('Skills'));
-    content.skills.forEach((cat) => {
-      children.push(
-        new Paragraph({
-          children: [
-            new TextRun({ text: `${cat.category}: `, bold: true, size: 20, font: 'Calibri' }),
-            new TextRun({ text: cat.skills.join(', '), size: 20, font: 'Calibri' }),
-          ],
-        })
-      );
-    });
-
-    if (content.certifications.length > 0) {
+    if (content.certifications && content.certifications.length > 0) {
       children.push(sectionTitle('Certifications'));
       content.certifications.forEach((cert) => {
         children.push(
           new Paragraph({
-            children: [new TextRun({ text: cert, size: 20, font: 'Calibri' })],
+            children: [new TextRun({ text: cert, size: 20, font })],
             bullet: { level: 0 },
           })
         );
@@ -261,8 +327,8 @@ export default function ResumePreview() {
     a.download = `${content.name.replace(/\s+/g, '_')}_Resume.docx`;
     a.click();
     URL.revokeObjectURL(url);
-    toast({ title: 'DOCX Downloaded!', description: 'Your resume has been saved.' });
-    logActivity('resume_downloaded', { format: 'docx', resumeName: resume.filename });
+    toast({ title: 'DOCX Downloaded!', description: `Your resume has been saved in ${TEMPLATE_OPTIONS.find(t => t.id === selectedTemplate)?.label || 'ATS'} format.` });
+    logActivity('resume_downloaded', { format: 'docx', template: selectedTemplate, resumeName: resume.filename });
   };
 
   const handleGenerateCoverLetter = async () => {
@@ -358,117 +424,246 @@ export default function ResumePreview() {
           <h2 className="text-xl sm:text-2xl font-bold text-foreground">Resume Preview</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <Badge className="bg-success/10 text-success">{currentScore}% Match</Badge>
-          <Button onClick={handleSaveAndCreateAnother} size="sm" className="gap-2">
+          <Badge className="bg-success/10 text-success font-semibold px-2.5 py-1">{currentScore}% Match</Badge>
+          <Button onClick={handleSaveAndCreateAnother} size="sm" className="gap-2 font-semibold">
             <RefreshCw className="h-4 w-4" /> <span className="hidden sm:inline">Save &</span> Create Another
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setDownloadDialogOpen(true)} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => setDownloadDialogOpen(true)} className="gap-1.5 font-semibold">
             <Download className="h-4 w-4" /> Download
           </Button>
-          <Button variant="outline" size="sm" onClick={() => {
-            toast({ title: '🚧 Coming Soon', description: 'Gmail integration with file attachments is currently in development. Stay tuned!' });
-          }} className="gap-1.5">
-            <Send className="h-4 w-4" /> Gmail
-          </Button>
-          <Button variant="secondary" size="sm" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-1.5">
+          <Button variant="secondary" size="sm" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-1.5 font-semibold">
             {isGeneratingCL ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
             {isGeneratingCL ? 'Generating...' : 'Cover Letter'}
           </Button>
         </div>
       </div>
 
-      <div className="flex flex-col gap-6 lg:flex-row">
-        {/* Resume Card */}
-        <div className="flex-1 space-y-6 lg:max-w-[65%]">
-
-      <Card ref={resumeRef} className="bg-card p-5 sm:p-8 md:p-12 shadow-lg overflow-x-auto">
-        <h1 className="text-center text-2xl font-bold text-foreground">{content.name}</h1>
-        <p className="mt-1 text-center text-sm text-muted-foreground">
-          {content.location} • {content.email} • {content.phone} • {content.linkedin}
-        </p>
-
-        <div className="mt-6">
-          <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Professional Summary</h2>
-          <p className="mt-3 text-sm leading-relaxed text-foreground">{getSummaryText()}</p>
-        </div>
-
-        <div className="mt-6">
-          <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Professional Experience</h2>
-          {content.experience.map((exp, expIdx) => (
-            <div key={expIdx} className="mt-4">
-              <div className="flex items-baseline justify-between">
-                <h3 className="font-semibold text-foreground">{exp.title}</h3>
-                <span className="text-xs text-muted-foreground">{exp.dateRange}</span>
-              </div>
-              <p className="text-sm text-muted-foreground">{exp.company} | {exp.location}</p>
-              <ul className="mt-2 space-y-1">
-                {exp.bullets.map((bullet, bulletIdx) => (
-                  <li key={bulletIdx} className="text-sm text-foreground">• {getBulletText(expIdx, bulletIdx, bullet)}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6">
-          <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Education</h2>
-          {content.education.map((edu, i) => (
-            <div key={i} className="mt-3 flex items-baseline justify-between">
-              <div>
-                <h3 className="font-semibold text-foreground">{edu.degree}</h3>
-                <p className="text-sm text-muted-foreground">{edu.university} • {edu.location}</p>
-              </div>
-              <span className="text-xs text-muted-foreground">{edu.year}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6">
-          <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Skills</h2>
-          <div className="mt-3 space-y-1">
-            {content.skills.map((cat) => (
-              <p key={cat.category} className="text-sm text-foreground">
-                <span className="font-medium">{cat.category}:</span> {cat.skills.join(', ')}
-              </p>
-            ))}
+      {/* Template Selector Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent shadow-sm mb-6">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-primary/20 flex items-center justify-center text-primary shrink-0">
+            <Layout className="h-5 w-5" />
+          </div>
+          <div>
+            <h4 className="text-sm font-bold text-foreground">Resume Formatting & Layout</h4>
+            <p className="text-xs text-muted-foreground">Select a standard professional format for viewing and exporting</p>
           </div>
         </div>
 
-        {content.certifications.length > 0 && (
-          <div className="mt-6">
-            <h2 className="border-b-2 border-primary pb-1 text-sm font-bold uppercase tracking-wider text-foreground">Certifications</h2>
-            <ul className="mt-3 space-y-1">
-              {content.certifications.map((cert, i) => (
-                <li key={i} className="text-sm text-foreground">• {cert}</li>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs font-semibold text-muted-foreground hidden md:inline">Template:</span>
+          <Select value={selectedTemplate} onValueChange={(val: TemplateStyle) => setSelectedTemplate(val)}>
+            <SelectTrigger className="w-[220px] h-9 text-xs font-bold border-primary/30 bg-background">
+              <SelectValue placeholder="Select Template" />
+            </SelectTrigger>
+            <SelectContent>
+              {TEMPLATE_OPTIONS.map((t) => (
+                <SelectItem key={t.id} value={t.id} className="text-xs">
+                  <div>
+                    <div className="font-bold">{t.label}</div>
+                    <div className="text-[10px] text-muted-foreground">{t.description}</div>
+                  </div>
+                </SelectItem>
               ))}
-            </ul>
-          </div>
-        )}
-      </Card>
-
-      {/* What's Next Section */}
-      <Card className="p-8 text-center">
-        <Sparkles className="mx-auto h-10 w-10 text-primary" />
-        <h3 className="mt-4 text-xl font-bold text-foreground">Great work! What's next?</h3>
-        <p className="mt-2 text-muted-foreground">
-          Your tailored resume is ready. Save it to your history and start another application.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Button onClick={handleSaveAndCreateAnother} className="gap-2">
-            <RefreshCw className="h-4 w-4" /> Save & Create Another
-          </Button>
-          <Button variant="outline" onClick={async () => {
-            const saved = await saveIfNeeded();
-            if (saved) setView('history');
-          }} className="gap-2">
-            <Clock className="h-4 w-4" /> Save & View History
-          </Button>
+            </SelectContent>
+          </Select>
         </div>
-      </Card>
       </div>
 
+      <div className="flex flex-col gap-6 lg:flex-row">
+        {/* Resume Sheet Preview Container */}
+        <div className="flex-1 space-y-6 lg:max-w-[68%]">
+          <Card ref={resumeRef} className={`bg-white dark:bg-zinc-950 text-slate-900 dark:text-slate-100 p-6 sm:p-10 md:p-12 shadow-2xl border border-slate-200 dark:border-zinc-800 rounded-sm max-w-[850px] mx-auto min-h-[1000px] transition-all ${
+            selectedTemplate === 'executive-classic' ? 'font-serif' : 'font-sans'
+          }`}>
+            {/* Header */}
+            <div className={`pb-4 border-b ${
+              selectedTemplate === 'modern-tech'
+                ? 'border-primary/40 text-left'
+                : selectedTemplate === 'executive-classic'
+                ? 'border-slate-400 text-center'
+                : 'border-slate-300 dark:border-zinc-700 text-center'
+            }`}>
+              <h1 className={`font-bold tracking-tight text-slate-900 dark:text-slate-50 ${
+                selectedTemplate === 'modern-tech' ? 'text-3xl text-primary' : 'text-2xl sm:text-3xl'
+              }`}>
+                {content.name}
+              </h1>
+              <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium">
+                {[content.location, content.email, content.phone, content.linkedin].filter(Boolean).join('  •  ')}
+              </p>
+            </div>
+
+            {/* Professional Summary */}
+            {getSummaryText() && (
+              <div className="mt-6">
+                <h2 className={`text-xs font-bold uppercase tracking-wider pb-1 border-b ${
+                  selectedTemplate === 'modern-tech'
+                    ? 'text-primary border-primary/30'
+                    : selectedTemplate === 'executive-classic'
+                    ? 'text-slate-800 dark:text-slate-200 border-slate-400 font-serif'
+                    : 'text-slate-800 dark:text-slate-200 border-slate-300 dark:border-zinc-700'
+                }`}>
+                  Professional Summary
+                </h2>
+                <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                  {getSummaryText()}
+                </p>
+              </div>
+            )}
+
+            {/* Experience */}
+            {content.experience && content.experience.length > 0 && (
+              <div className="mt-6">
+                <h2 className={`text-xs font-bold uppercase tracking-wider pb-1 border-b ${
+                  selectedTemplate === 'modern-tech'
+                    ? 'text-primary border-primary/30'
+                    : selectedTemplate === 'executive-classic'
+                    ? 'text-slate-800 dark:text-slate-200 border-slate-400 font-serif'
+                    : 'text-slate-800 dark:text-slate-200 border-slate-300 dark:border-zinc-700'
+                }`}>
+                  Professional Experience
+                </h2>
+                <div className="space-y-4 mt-3">
+                  {content.experience.map((exp, expIdx) => (
+                    <div key={expIdx} className="space-y-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-1">
+                        <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                          {exp.title}
+                        </h3>
+                        {exp.dateRange && (
+                          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                            {exp.dateRange}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs italic text-slate-600 dark:text-slate-400 font-medium">
+                        {exp.company} {exp.location ? `• ${exp.location}` : ''}
+                      </p>
+                      <ul className="mt-1.5 space-y-1 text-xs text-slate-700 dark:text-slate-300 pl-4 list-disc">
+                        {exp.bullets.map((bullet, bulletIdx) => (
+                          <li key={bulletIdx} className="leading-relaxed">
+                            {getBulletText(expIdx, bulletIdx, bullet)}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Education */}
+            {content.education && content.education.length > 0 && (
+              <div className="mt-6">
+                <h2 className={`text-xs font-bold uppercase tracking-wider pb-1 border-b ${
+                  selectedTemplate === 'modern-tech'
+                    ? 'text-primary border-primary/30'
+                    : selectedTemplate === 'executive-classic'
+                    ? 'text-slate-800 dark:text-slate-200 border-slate-400 font-serif'
+                    : 'text-slate-800 dark:text-slate-200 border-slate-300 dark:border-zinc-700'
+                }`}>
+                  Education
+                </h2>
+                <div className="space-y-3 mt-3">
+                  {content.education.map((edu, i) => (
+                    <div key={i} className="flex flex-wrap items-baseline justify-between gap-1">
+                      <div>
+                        <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">{edu.degree}</h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">{edu.university} {edu.location ? `• ${edu.location}` : ''}</p>
+                      </div>
+                      {edu.year && (
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{edu.year}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Skills */}
+            {content.skills && content.skills.length > 0 && (
+              <div className="mt-6">
+                <h2 className={`text-xs font-bold uppercase tracking-wider pb-1 border-b ${
+                  selectedTemplate === 'modern-tech'
+                    ? 'text-primary border-primary/30'
+                    : selectedTemplate === 'executive-classic'
+                    ? 'text-slate-800 dark:text-slate-200 border-slate-400 font-serif'
+                    : 'text-slate-800 dark:text-slate-200 border-slate-300 dark:border-zinc-700'
+                }`}>
+                  Skills & Technical Expertise
+                </h2>
+                <div className="mt-3 space-y-2">
+                  {selectedTemplate === 'modern-tech' ? (
+                    <div className="space-y-2">
+                      {content.skills.map((cat) => (
+                        <div key={cat.category} className="space-y-1">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{cat.category}:</span>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {cat.skills.map((sk) => (
+                              <Badge key={sk} variant="secondary" className="text-[10px] bg-primary/10 text-primary border-0 font-medium px-2 py-0.5">
+                                {sk}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    content.skills.map((cat) => (
+                      <p key={cat.category} className="text-xs text-slate-700 dark:text-slate-300">
+                        <span className="font-bold text-slate-900 dark:text-slate-100">{cat.category}:</span> {cat.skills.join(', ')}
+                      </p>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Certifications */}
+            {content.certifications && content.certifications.length > 0 && (
+              <div className="mt-6">
+                <h2 className={`text-xs font-bold uppercase tracking-wider pb-1 border-b ${
+                  selectedTemplate === 'modern-tech'
+                    ? 'text-primary border-primary/30'
+                    : selectedTemplate === 'executive-classic'
+                    ? 'text-slate-800 dark:text-slate-200 border-slate-400 font-serif'
+                    : 'text-slate-800 dark:text-slate-200 border-slate-300 dark:border-zinc-700'
+                }`}>
+                  Certifications
+                </h2>
+                <ul className="mt-3 space-y-1 text-xs text-slate-700 dark:text-slate-300 pl-4 list-disc">
+                  {content.certifications.map((cert, i) => (
+                    <li key={i}>{cert}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
+
+          {/* What's Next Section */}
+          <Card className="p-8 text-center">
+            <Sparkles className="mx-auto h-10 w-10 text-primary" />
+            <h3 className="mt-4 text-xl font-bold text-foreground">Great work! What's next?</h3>
+            <p className="mt-2 text-muted-foreground">
+              Your tailored resume is ready. Save it to your history and start another application.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Button onClick={handleSaveAndCreateAnother} className="gap-2 font-semibold">
+                <RefreshCw className="h-4 w-4" /> Save & Create Another
+              </Button>
+              <Button variant="outline" onClick={async () => {
+                const saved = await saveIfNeeded();
+                if (saved) setView('history');
+              }} className="gap-2 font-semibold">
+                <Clock className="h-4 w-4" /> Save & View History
+              </Button>
+            </div>
+          </Card>
+        </div>
+
         {/* Score Panel - Right */}
-        <div className="lg:sticky lg:top-24 lg:w-[35%] lg:self-start">
+        <div className="lg:sticky lg:top-24 lg:w-[32%] lg:self-start">
           <ScorePanel />
         </div>
       </div>
@@ -483,15 +678,15 @@ export default function ResumePreview() {
             <Button variant="outline" className="justify-start gap-3 h-14 text-left" onClick={() => handleDownloadWithSave('pdf')}>
               <FileText className="h-5 w-5 text-red-500" />
               <div>
-                <div className="font-semibold">PDF</div>
-                <div className="text-xs text-muted-foreground">Best for sharing & printing</div>
+                <div className="font-semibold">PDF Resume</div>
+                <div className="text-xs text-muted-foreground">Formatted as {TEMPLATE_OPTIONS.find(t => t.id === selectedTemplate)?.label}</div>
               </div>
             </Button>
             <Button variant="outline" className="justify-start gap-3 h-14 text-left" onClick={() => handleDownloadWithSave('docx')}>
               <FileDown className="h-5 w-5 text-blue-500" />
               <div>
-                <div className="font-semibold">DOCX</div>
-                <div className="text-xs text-muted-foreground">Best for editing in Word</div>
+                <div className="font-semibold">DOCX Resume</div>
+                <div className="text-xs text-muted-foreground">Formatted as {TEMPLATE_OPTIONS.find(t => t.id === selectedTemplate)?.label}</div>
               </div>
             </Button>
           </div>

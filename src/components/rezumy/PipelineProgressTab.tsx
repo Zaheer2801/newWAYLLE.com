@@ -1530,14 +1530,19 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
 
               {/* Tab 1: ATS Resume Preview */}
               <TabsContent value="resume" className="space-y-4 mt-0">
-                <div className="p-6 rounded-xl border border-border bg-card font-sans text-xs space-y-4 shadow-inner max-h-[450px] overflow-y-auto">
+                <div className="p-6 sm:p-8 rounded-xl border border-border bg-card font-sans text-xs space-y-4 shadow-inner max-h-[500px] overflow-y-auto">
                   {/* Resume Header */}
                   <div className="text-center pb-3 border-b border-border space-y-1">
-                    <h1 className="text-lg font-bold text-foreground tracking-wide">
-                      {candidateProfile?.full_name || 'Zaheer Abbas Shaik'}
+                    <h1 className="text-xl font-bold text-foreground tracking-wide">
+                      {activePreviewItem.tailoredResume?.name || candidateProfile?.full_name || 'Zaheer Abbas Shaik'}
                     </h1>
                     <p className="text-[11px] text-muted-foreground">
-                      {[candidateProfile?.current_location || 'Santa Clara, CA', candidateProfile?.email || 'zaheersap2801@gmail.com', candidateProfile?.phone || '+1 (555) 019-2834', candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'].filter(Boolean).join(' • ')}
+                      {[
+                        activePreviewItem.tailoredResume?.location || candidateProfile?.current_location || 'Santa Clara, CA',
+                        activePreviewItem.tailoredResume?.email || candidateProfile?.email || 'zaheersap2801@gmail.com',
+                        activePreviewItem.tailoredResume?.phone || candidateProfile?.phone || '+1 (555) 019-2834',
+                        activePreviewItem.tailoredResume?.linkedin || candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik',
+                      ].filter(Boolean).join(' • ')}
                     </p>
                   </div>
 
@@ -1545,37 +1550,78 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
                   <div className="space-y-1">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-primary border-b border-primary/20 pb-0.5">Professional Summary</h3>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      Senior Specialist with {candidateProfile?.years_of_experience || 9}+ years of experience in enterprise systems architecture, tailored specifically for {activePreviewItem.job?.title} at {activePreviewItem.job?.company}.
+                      {activePreviewItem.tailoredResume?.summary || `Senior Specialist with ${candidateProfile?.years_of_experience || 9}+ years of experience in enterprise systems architecture, tailored specifically for ${activePreviewItem.job?.title} at ${activePreviewItem.job?.company}.`}
                     </p>
                   </div>
 
                   {/* Experience */}
-                  <div className="space-y-2">
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-primary border-b border-primary/20 pb-0.5">Work Experience</h3>
-                    <div className="space-y-2">
-                      <div>
-                        <div className="flex justify-between items-center font-bold text-foreground">
+                  <div className="space-y-3">
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-primary border-b border-primary/20 pb-0.5">Professional Experience</h3>
+                    {activePreviewItem.tailoredResume?.experience && activePreviewItem.tailoredResume.experience.length > 0 ? (
+                      activePreviewItem.tailoredResume.experience.map((exp, idx) => (
+                        <div key={idx} className="space-y-1">
+                          <div className="flex justify-between items-baseline font-bold text-foreground">
+                            <span>{exp.title}</span>
+                            <span className="text-[11px] font-semibold text-muted-foreground">{exp.dateRange}</span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground italic">{exp.company} {exp.location ? `• ${exp.location}` : ''}</p>
+                          <ul className="list-disc list-inside text-xs text-muted-foreground space-y-1 pl-1">
+                            {exp.bullets.map((b, bIdx) => (
+                              <li key={bIdx} className="leading-relaxed">{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="space-y-1">
+                        <div className="flex justify-between items-baseline font-bold text-foreground">
                           <span>{activePreviewItem.job?.title}</span>
-                          <span className="text-[11px] font-normal text-muted-foreground">2021 – Present</span>
+                          <span className="text-[11px] font-semibold text-muted-foreground">2021 – Present</span>
                         </div>
                         <p className="text-[11px] text-muted-foreground italic mb-1">{activePreviewItem.job?.company} | {activePreviewItem.job?.location}</p>
                         <ul className="list-disc list-inside text-xs text-muted-foreground space-y-1">
                           {(activePreviewItem.job?.requirements || []).slice(0, 4).map((req, idx) => (
-                            <li key={idx}>Architected end-to-end solutions aligning with {req}</li>
+                            <li key={idx} className="leading-relaxed">Architected end-to-end solutions aligning with {req}</li>
                           ))}
                         </ul>
                       </div>
-                    </div>
+                    )}
                   </div>
+
+                  {/* Education */}
+                  {activePreviewItem.tailoredResume?.education && activePreviewItem.tailoredResume.education.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-primary border-b border-primary/20 pb-0.5">Education</h3>
+                      {activePreviewItem.tailoredResume.education.map((edu, i) => (
+                        <div key={i} className="flex justify-between items-baseline">
+                          <div>
+                            <p className="font-bold text-foreground text-xs">{edu.degree}</p>
+                            <p className="text-[11px] text-muted-foreground">{edu.university} {edu.location ? `• ${edu.location}` : ''}</p>
+                          </div>
+                          <span className="text-[11px] font-semibold text-muted-foreground">{edu.year}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Skills */}
                   <div className="space-y-1">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-primary border-b border-primary/20 pb-0.5">Technical Skills & Core Competencies</h3>
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {(activePreviewItem.job?.skills || []).map((sk) => (
-                        <Badge key={sk} variant="secondary" className="text-[10px]">{sk}</Badge>
-                      ))}
-                    </div>
+                    {activePreviewItem.tailoredResume?.skills && activePreviewItem.tailoredResume.skills.length > 0 ? (
+                      <div className="space-y-1 pt-1">
+                        {activePreviewItem.tailoredResume.skills.map((cat) => (
+                          <p key={cat.category} className="text-xs text-muted-foreground">
+                            <span className="font-bold text-foreground">{cat.category}:</span> {cat.skills.join(', ')}
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {(activePreviewItem.job?.skills || []).map((sk) => (
+                          <Badge key={sk} variant="secondary" className="text-[10px]">{sk}</Badge>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
