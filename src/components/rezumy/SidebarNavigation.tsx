@@ -70,8 +70,8 @@ export default function SidebarNavigation() {
   };
 
   const handleUnlockDev = () => {
-    const validPasscodes = ['PROUDCV2026', 'ADMIN2026', 'WAYLLE2026', 'DEV2026', '2026'];
-    if (validPasscodes.includes(passcode.trim().toUpperCase())) {
+    const validPasscodes = ['522601'];
+    if (validPasscodes.includes(passcode.trim())) {
       localStorage.setItem('pipeline_dev_unlocked', 'true');
       toast({
         title: 'Developer Mode Unlocked! 🔓',
@@ -82,7 +82,7 @@ export default function SidebarNavigation() {
       setPasscodeError('');
       if (targetDevView) setView(targetDevView);
     } else {
-      setPasscodeError('Invalid passcode. Please enter the correct admin passcode.');
+      setPasscodeError('Invalid passcode. Please enter the correct passcode.');
     }
   };
 
@@ -267,7 +267,7 @@ export default function SidebarNavigation() {
               </label>
               <Input
                 type="password"
-                placeholder="Enter passcode (e.g. 2026)"
+                placeholder="Enter developer passcode"
                 value={passcode}
                 onChange={(e) => {
                   setPasscode(e.target.value);
