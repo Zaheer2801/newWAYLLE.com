@@ -35,6 +35,7 @@ export default function SidebarNavigation() {
 
   const [showPricing, setShowPricing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isDevUnlocked, setIsDevUnlocked] = useState(false);
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [passcode, setPasscode] = useState('');
   const [passcodeError, setPasscodeError] = useState('');
@@ -43,6 +44,12 @@ export default function SidebarNavigation() {
   const candidateName = candidateProfile.full_name || session?.user?.user_metadata?.full_name || (session?.user?.email ? session.user.email.split('@')[0] : 'Candidate Profile');
   const candidateEmail = candidateProfile.email || session?.user?.email || '';
   const avatarUrl = candidateProfile.avatar_url || '';
+
+  // Clean up any persistent unlock keys so entry ALWAYS requires passcode
+  useEffect(() => {
+    localStorage.removeItem('pipeline_dev_unlocked');
+    sessionStorage.removeItem('pipeline_dev_unlocked');
+  }, []);
 
   useEffect(() => {
     // Check Admin status
@@ -59,12 +66,14 @@ export default function SidebarNavigation() {
 
   const handleNavClick = (viewId: AppView) => {
     if (viewId === 'pipeline-progress') {
-      const isUnlocked = localStorage.getItem('pipeline_dev_unlocked') === 'true' || isAdmin;
-      if (!isUnlocked) {
+      if (!isDevUnlocked) {
         setTargetDevView(viewId);
         setDevModalOpen(true);
         return;
       }
+    } else {
+      // Instantly re-lock when navigating away to any other tab
+      setIsDevUnlocked(false);
     }
     setView(viewId);
   };
@@ -72,10 +81,10 @@ export default function SidebarNavigation() {
   const handleUnlockDev = () => {
     const validPasscodes = ['522601'];
     if (validPasscodes.includes(passcode.trim())) {
-      localStorage.setItem('pipeline_dev_unlocked', 'true');
+      setIsDevUnlocked(true);
       toast({
         title: 'Developer Mode Unlocked! 🔓',
-        description: 'You now have full access to Pipeline Progress & Admin Testing.',
+        description: 'Access granted for this session. Passcode will be required on re-entry.',
       });
       setDevModalOpen(false);
       setPasscode('');
