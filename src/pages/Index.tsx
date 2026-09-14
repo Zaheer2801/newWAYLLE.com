@@ -132,41 +132,25 @@ export default function Index() {
               <div className="flex-1 flex flex-col md:flex-row max-w-[1600px] w-full mx-auto">
                 <SidebarNavigation />
                 <div className="flex-1 min-w-0 p-4 md:p-8">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={view}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      {view === 'dashboard' && <Dashboard />}
-                      {view === 'pipeline-progress' && <PipelineProgressTab />}
-                      {view === 'candidate-profile' && <CandidateProfileTab />}
-                      {view === 'watchlist' && <CompanyWatchlist />}
-                      {view === 'pipeline' && <ApplicationPipeline />}
-                      {view === 'history' && <HistoryDashboard />}
-                      {view === 'admin' && <AdminPanel />}
-                    </motion.div>
-                  </AnimatePresence>
+                  <div key={view} className="animate-in fade-in duration-150">
+                    {view === 'dashboard' && <Dashboard />}
+                    {view === 'pipeline-progress' && <PipelineProgressTab />}
+                    {view === 'candidate-profile' && <CandidateProfileTab />}
+                    {view === 'watchlist' && <CompanyWatchlist />}
+                    {view === 'pipeline' && <ApplicationPipeline />}
+                    {view === 'history' && <HistoryDashboard />}
+                    {view === 'admin' && <AdminPanel />}
+                  </div>
                 </div>
               </div>
             ) : (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={view}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  {view === 'resume-review' && <ResumeReview />}
-                  {view === 'job-intake' && <JobIntake />}
-                  {view === 'matching' && <MatchResults />}
-                  {view === 'editor' && <ResumeEditor />}
-                  {view === 'preview' && <ResumePreview />}
-                </motion.div>
-              </AnimatePresence>
+              <div key={view} className="animate-in fade-in duration-150">
+                {view === 'resume-review' && <ResumeReview />}
+                {view === 'job-intake' && <JobIntake />}
+                {view === 'matching' && <MatchResults />}
+                {view === 'editor' && <ResumeEditor />}
+                {view === 'preview' && <ResumePreview />}
+              </div>
             )}
           </Suspense>
         </ViewErrorBoundary>

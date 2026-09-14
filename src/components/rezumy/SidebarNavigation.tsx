@@ -192,10 +192,10 @@ export default function SidebarNavigation() {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors ${
                   isActive
                     ? 'bg-primary text-primary-foreground shadow-md font-semibold'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-accent/60'
+                    : 'font-medium text-muted-foreground hover:text-foreground hover:bg-accent/60'
                 }`}
               >
                 <span className="flex items-center gap-3">
