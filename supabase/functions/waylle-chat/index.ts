@@ -45,6 +45,40 @@ serve(async (req) => {
   }
 
   try {
+    // This widget is intentionally public (shown to anonymous landing-page
+    // visitors), so it can't require login — instead, cap requests per
+    // caller (signed-in user id, or IP for anonymous visitors) to bound
+    // Gemini API spend from any single source.
+    const authHeader = req.headers.get("Authorization");
+    let identifier: string | null = null;
+    if (authHeader?.startsWith("Bearer ")) {
+      const supabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } }
+      );
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) identifier = `user:${user.id}`;
+    }
+    if (!identifier) {
+      const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+      identifier = `ip:${ip}`;
+    }
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+    const { data: allowed, error: rateLimitError } = await admin.rpc("check_waylle_chat_rate_limit", {
+      p_identifier: identifier,
+    });
+    if (rateLimitError) throw rateLimitError;
+    if (!allowed) {
+      return new Response(JSON.stringify({ error: "You're sending messages too quickly. Please wait a moment and try again." }), {
+        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { messages } = await req.json();
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY not configured");

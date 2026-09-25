@@ -107,9 +107,9 @@ export default function CandidateProfileTab() {
         full_name: firstResume.name || prev.full_name,
         email: firstResume.email || prev.email,
         phone: firstResume.phone || prev.phone,
-        linkedin_url: firstResume.links?.linkedin || prev.linkedin_url,
-        github_url: firstResume.links?.github || prev.github_url,
-        portfolio_url: firstResume.links?.website || prev.portfolio_url,
+        linkedin_url: firstResume.linkedin || prev.linkedin_url,
+        github_url: prev.github_url,
+        portfolio_url: prev.portfolio_url,
         current_location: firstResume.location || prev.current_location,
         bio: firstResume.summary || prev.bio,
       }));

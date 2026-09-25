@@ -3,8 +3,10 @@
  * Client ID: YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com
  */
 
+// This app uses the OAuth 2.0 Implicit Flow (response_type=token) below,
+// which never requires a client secret. Do not add one here — a secret
+// bundled into frontend code ships to every visitor's browser.
 export const GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
-export const GOOGLE_CLIENT_SECRET = 'REDACTED_GOOGLE_CLIENT_SECRET';
 
 const GMAIL_SCOPES = [
   'https://www.googleapis.com/auth/gmail.compose',

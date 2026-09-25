@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useApp } from '@/context/AppContext';
+import type { BatchJobItem, TemplateStyle, JobDescription, CandidateProfile, ResumeContent } from '@/types/resume';
 import {
   FileText,
   Layers,
@@ -45,7 +46,8 @@ import { getFunctionErrorMessage } from '@/lib/functionError';
 import { evaluateEligibility } from '@/components/rezumy/JobEligibilityModal';
 import { createGmailDraft, getFullResumeContent } from '@/lib/gmailDraftService';
 import { initiateGoogleOAuth, getStoredGoogleAuth, disconnectGoogleAuth, GOOGLE_CLIENT_ID } from '@/lib/googleOAuth';
-import jsPDF from 'jspdf';
+// jspdf is only needed at export-click time — dynamically imported inside
+// handleDownloadPDF below instead of loaded into the initial bundle.
 
 const TEMPLATE_OPTIONS: Array<{ id: TemplateStyle; label: string; description: string }> = [
   { id: 'ats-standard', label: 'ATS Standard Clean', description: 'Single column, high parser compatibility' },
@@ -715,7 +717,10 @@ export default function PipelineProgressTab() {
     setPreviewTab(initialTab);
     setCurrentJob(item.job);
     if (item.tailoredResume) {
-      setPendingResume(item.tailoredResume);
+      const filename = item.job?.title
+        ? `${item.job.title}${item.job.company ? ` - ${item.job.company}` : ''}`
+        : 'Tailored Resume';
+      setPendingResume(filename, item.tailoredResume);
     }
 
     // Set recipient HR email
@@ -790,7 +795,7 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
     }
 
     // 1. Auto-download the PDF resume so user has it ready in Downloads
-    handleDownloadPDF();
+    await handleDownloadPDF();
 
     toast({ title: 'Creating Gmail Draft...', description: `Opening Gmail Compose tab for ${company}.` });
 
@@ -811,11 +816,12 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
   };
 
   // Download PDF Resume
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     if (!activePreviewItem || !activePreviewItem.job) return;
     const content = getFullResumeContent(candidateProfile, activePreviewItem.job, activePreviewItem.tailoredResume);
 
     toast({ title: 'Generating PDF...', description: 'Creating complete ATS multi-page PDF.' });
+    const { default: jsPDF } = await import('jspdf');
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
@@ -1190,7 +1196,7 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
                 <thead className="bg-muted/40 border-b border-border text-muted-foreground font-semibold">
                   <tr>
                     <th className="p-3 w-10">
-                      <Button variant="ghost" size="icon" className="h-5 w-5" onClick={toggleSelectAll}>
+                      <Button variant="ghost" size="icon" className="h-5 w-5" aria-label={selectedItemIds.length === filteredItems.length && filteredItems.length > 0 ? 'Deselect all rows' : 'Select all rows'} onClick={toggleSelectAll}>
                         {selectedItemIds.length === filteredItems.length && filteredItems.length > 0 ? (
                           <CheckSquare className="h-3.5 w-3.5 text-primary" />
                         ) : (
@@ -1213,7 +1219,7 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
                     return (
                       <tr key={item.id} className={`hover:bg-accent/40 transition-colors ${isSelected ? 'bg-primary/5' : ''}`}>
                         <td className="p-3">
-                          <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => toggleSelectItem(item.id)}>
+                          <Button variant="ghost" size="icon" className="h-5 w-5" aria-label={isSelected ? `Deselect ${item.job?.title || 'row'}` : `Select ${item.job?.title || 'row'}`} onClick={() => toggleSelectItem(item.id)}>
                             {isSelected ? <CheckSquare className="h-3.5 w-3.5 text-primary" /> : <Square className="h-3.5 w-3.5 text-muted-foreground" />}
                           </Button>
                         </td>

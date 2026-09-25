@@ -95,6 +95,21 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
+    // This function is meant to run only on the pg_cron schedule (see
+    // supabase/migrations/20260709130000_schedule_job_discovery_cron.sql),
+    // not be callable by arbitrary internet clients — each run burns paid
+    // Firecrawl/Gemini quota across the whole company watchlist. verify_jwt
+    // is off for this function (supabase/config.toml) so pg_cron can call it
+    // with no user session, so the caller is instead checked against a
+    // shared secret only pg_cron and this function know.
+    const CRON_SECRET = Deno.env.get("CRON_SECRET");
+    if (!CRON_SECRET) throw new Error("CRON_SECRET is not configured");
+    if (req.headers.get("x-cron-secret") !== CRON_SECRET) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
     if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");

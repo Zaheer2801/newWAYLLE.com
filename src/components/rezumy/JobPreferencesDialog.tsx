@@ -45,7 +45,7 @@ function TagInput({ label, placeholder, values, onChange }: { label: string; pla
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }}
         />
-        <Button type="button" variant="outline" size="icon" onClick={addTag} className="shrink-0">
+        <Button type="button" variant="outline" size="icon" aria-label={`Add ${label}`} onClick={addTag} className="shrink-0">
           <Plus className="h-4 w-4" />
         </Button>
       </div>

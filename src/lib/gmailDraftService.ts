@@ -1,4 +1,5 @@
-import jsPDF from 'jspdf';
+// jspdf is only needed when actually building a draft — dynamically
+// imported inside generateBase64Pdf instead of loaded eagerly.
 import { ResumeContent, JobDescription, CandidateProfile } from '@/types/resume';
 
 export interface GmailDraftOptions {
@@ -135,11 +136,12 @@ export function getFullResumeContent(
 /**
  * Converts a jsPDF document into a Base64 string (without data URI prefix)
  */
-export function generateBase64Pdf(
+export async function generateBase64Pdf(
   candidateProfile: CandidateProfile | null,
   job: JobDescription,
   tailoredResume: ResumeContent | null
-): string {
+): Promise<string> {
+  const { default: jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -282,7 +284,7 @@ function cleanUnicode(str: string): string {
 /**
  * Creates an RFC 2822 formatted MIME message string with Base64 PDF attachment
  */
-export function buildRawMimeMessage(options: GmailDraftOptions): string {
+export async function buildRawMimeMessage(options: GmailDraftOptions): Promise<string> {
   const candidateName = cleanUnicode(options.candidateProfile?.full_name || 'Zaheer Abbas Shaik');
   const candidateEmail = options.candidateProfile?.email || 'zaheersap2801@gmail.com';
   const recipient = options.recipientEmail || `careers@${options.job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.com`;
@@ -291,7 +293,7 @@ export function buildRawMimeMessage(options: GmailDraftOptions): string {
   const subject = `Application for ${rawTitle} - ${candidateName}`;
   const boundary = `====_ProudCV_Boundary_${Date.now()}_====`;
 
-  const pdfBase64 = generateBase64Pdf(options.candidateProfile, options.job, options.tailoredResume);
+  const pdfBase64 = await generateBase64Pdf(options.candidateProfile, options.job, options.tailoredResume);
   const pdfFilename = `${candidateName.replace(/\s+/g, '_')}_${rawTitle.replace(/[^a-z0-9]/gi, '_')}_Resume.pdf`;
 
   const bodyText = cleanUnicode(
@@ -353,7 +355,7 @@ export async function createGmailDraft(options: GmailDraftOptions, oauthToken?: 
 
   if (oauthToken) {
     try {
-      const rawMessageBase64Url = buildRawMimeMessage(options);
+      const rawMessageBase64Url = await buildRawMimeMessage(options);
       
       // Standard Gmail API REST Draft endpoint expecting JSON payload
       const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', {

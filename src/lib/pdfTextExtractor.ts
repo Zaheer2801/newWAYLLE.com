@@ -24,10 +24,16 @@ export function cleanSpacedText(text: string): string {
   return sanitized;
 }
 
+export const MAX_RESUME_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+
 /**
  * Extracts raw text from PDF or DOCX file with smart X/Y coordinate-aware text concatenation
  */
 export async function extractTextFromFile(file: File): Promise<string> {
+  if (file.size > MAX_RESUME_FILE_SIZE_BYTES) {
+    throw new Error('File is too large (max 10MB). Please upload a smaller resume file.');
+  }
+
   const ext = file.name.split('.').pop()?.toLowerCase();
 
   // PDF extraction

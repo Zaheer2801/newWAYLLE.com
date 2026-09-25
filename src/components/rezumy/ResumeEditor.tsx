@@ -92,16 +92,16 @@ function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
   );
 }
 
-function AddRemoveBtn({ onAdd, onRemove, showRemove = true }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean }) {
+function AddRemoveBtn({ onAdd, onRemove, showRemove = true, label = 'item' }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean; label?: string }) {
   return (
     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
       {showRemove && onRemove && (
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onRemove}>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${label}`} className="h-7 w-7 text-destructive hover:text-destructive" onClick={onRemove}>
           <Minus className="h-4 w-4" />
         </Button>
       )}
       {onAdd && (
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-primary hover:text-primary" onClick={onAdd}>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Add ${label}`} className="h-7 w-7 text-primary hover:text-primary" onClick={onAdd}>
           <Plus className="h-4 w-4" />
         </Button>
       )}
@@ -270,7 +270,7 @@ export default function ResumeEditor() {
                       <h4 className="text-lg font-semibold text-foreground">{exp.title || 'New Experience'}</h4>
                       <p className="text-sm text-muted-foreground">{exp.company} | {exp.location} | {exp.dateRange}</p>
                     </div>
-                    <AddRemoveBtn onRemove={() => removeExperience(expIdx)} showRemove={content.experience.length > 1} />
+                    <AddRemoveBtn onRemove={() => removeExperience(expIdx)} showRemove={content.experience.length > 1} label="experience entry" />
                   </div>
                   <div className="mt-3 space-y-3">
                     {exp.bullets.map((bullet, bulletIdx) => {
@@ -290,7 +290,7 @@ export default function ResumeEditor() {
                               />
                             </div>
                             {exp.bullets.length > 1 && (
-                              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive opacity-0 group-hover/bullet:opacity-100 transition-opacity" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                              <Button type="button" variant="ghost" size="icon" aria-label="Remove bullet point" className="h-7 w-7 mt-1 text-destructive hover:text-destructive opacity-0 group-hover/bullet:opacity-100 transition-opacity" onClick={() => removeBullet(expIdx, bulletIdx)}>
                                 <Minus className="h-3 w-3" />
                               </Button>
                             )}
@@ -313,7 +313,7 @@ export default function ResumeEditor() {
                             className="flex-1 resize-none text-sm"
                           />
                           {exp.bullets.length > 1 && (
-                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive opacity-0 group-hover/bullet:opacity-100 transition-opacity" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                            <Button type="button" variant="ghost" size="icon" aria-label="Remove bullet point" className="h-7 w-7 mt-1 text-destructive hover:text-destructive opacity-0 group-hover/bullet:opacity-100 transition-opacity" onClick={() => removeBullet(expIdx, bulletIdx)}>
                               <Minus className="h-3 w-3" />
                             </Button>
                           )}
@@ -342,7 +342,7 @@ export default function ResumeEditor() {
             {content.education.map((edu, i) => (
               <div key={i} className="group flex items-center justify-between mt-2">
                 <p className="text-sm text-foreground">{edu.degree} — {edu.university}, {edu.year}</p>
-                <AddRemoveBtn onRemove={() => removeEducation(i)} showRemove={content.education.length > 1} />
+                <AddRemoveBtn onRemove={() => removeEducation(i)} showRemove={content.education.length > 1} label="education entry" />
               </div>
             ))}
           </Card>
@@ -364,7 +364,7 @@ export default function ResumeEditor() {
                     <span className="text-sm font-medium text-muted-foreground">{cat.category}: </span>
                     <span className="text-sm text-foreground">{cat.skills.join(', ')}</span>
                   </div>
-                  <AddRemoveBtn onRemove={() => removeSkillCategory(idx)} showRemove={content.skills.length > 1} />
+                  <AddRemoveBtn onRemove={() => removeSkillCategory(idx)} showRemove={content.skills.length > 1} label="skill category" />
                 </div>
               ))}
             </div>
@@ -384,7 +384,7 @@ export default function ResumeEditor() {
               {content.certifications.map((cert, idx) => (
                 <div key={idx} className="group flex items-center justify-between mt-2">
                   <p className="text-sm text-foreground">• {cert}</p>
-                  <AddRemoveBtn onRemove={() => removeCertification(idx)} />
+                  <AddRemoveBtn onRemove={() => removeCertification(idx)} label="certification" />
                 </div>
               ))}
             </Card>
@@ -398,7 +398,7 @@ export default function ResumeEditor() {
                   <Layers className="h-5 w-5 text-primary" /> {section.title || 'Custom Section'}
                 </h3>
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomSection(secIdx)}>
+                  <Button type="button" variant="ghost" size="icon" aria-label="Remove custom section" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomSection(secIdx)}>
                     <Minus className="h-4 w-4" />
                   </Button>
                 </div>
@@ -407,7 +407,7 @@ export default function ResumeEditor() {
                 <div key={itemIdx} className="group/item flex items-start justify-between mt-2 gap-2">
                   <p className="text-sm text-foreground flex-1">• {item}</p>
                   {section.items.length > 1 && (
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive opacity-0 group-hover/item:opacity-100 transition-opacity" onClick={() => removeCustomItem(secIdx, itemIdx)}>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Remove item" className="h-7 w-7 text-destructive hover:text-destructive opacity-0 group-hover/item:opacity-100 transition-opacity" onClick={() => removeCustomItem(secIdx, itemIdx)}>
                       <Minus className="h-3 w-3" />
                     </Button>
                   )}

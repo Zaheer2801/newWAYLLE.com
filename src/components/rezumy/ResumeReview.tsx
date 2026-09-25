@@ -150,15 +150,15 @@ export default function ResumeReview() {
     confirmResumeUpload(resumeName, content);
   };
 
-  const AddRemoveBtn = ({ onAdd, onRemove, showRemove = true }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean }) => (
+  const AddRemoveBtn = ({ onAdd, onRemove, showRemove = true, label = 'item' }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean; label?: string }) => (
     <div className="flex gap-1">
       {showRemove && onRemove && (
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onRemove}>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${label}`} className="h-7 w-7 text-destructive hover:text-destructive" onClick={onRemove}>
           <Minus className="h-4 w-4" />
         </Button>
       )}
       {onAdd && (
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-primary hover:text-primary" onClick={onAdd}>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Add ${label}`} className="h-7 w-7 text-primary hover:text-primary" onClick={onAdd}>
           <Plus className="h-4 w-4" />
         </Button>
       )}
@@ -229,7 +229,7 @@ export default function ResumeReview() {
             <div key={expIdx} className="rounded-lg border bg-accent/30 p-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm font-medium text-muted-foreground">Experience #{expIdx + 1}</span>
-                <AddRemoveBtn onRemove={() => removeExperience(expIdx)} showRemove={content.experience.length > 1} />
+                <AddRemoveBtn onRemove={() => removeExperience(expIdx)} showRemove={content.experience.length > 1} label="experience entry" />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -252,7 +252,7 @@ export default function ResumeReview() {
               <div className="mt-3">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs text-muted-foreground">Bullet Points</label>
-                  <AddRemoveBtn onAdd={() => addBullet(expIdx)} />
+                  <AddRemoveBtn onAdd={() => addBullet(expIdx)} label="bullet point" />
                 </div>
                 <div className="space-y-2">
                   {exp.bullets.map((bullet, bulletIdx) => {
@@ -274,6 +274,7 @@ export default function ResumeReview() {
                             size="icon"
                             className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
                             title="Rewrite with AI"
+                            aria-label="Rewrite bullet with AI"
                             disabled={isRewriting || !bullet.trim()}
                             onClick={async () => {
                               setRewritingBullet(bulletKey);
@@ -296,7 +297,7 @@ export default function ResumeReview() {
                             {isRewriting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                           </Button>
                           {exp.bullets.length > 1 && (
-                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
+                            <Button type="button" variant="ghost" size="icon" aria-label="Remove bullet point" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeBullet(expIdx, bulletIdx)}>
                               <Minus className="h-3 w-3" />
                             </Button>
                           )}
@@ -321,7 +322,7 @@ export default function ResumeReview() {
             <div key={idx} className="rounded-lg border bg-accent/30 p-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm font-medium text-muted-foreground">Education #{idx + 1}</span>
-                <AddRemoveBtn onRemove={() => removeEducation(idx)} showRemove={content.education.length > 1} />
+                <AddRemoveBtn onRemove={() => removeEducation(idx)} showRemove={content.education.length > 1} label="education entry" />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -356,7 +357,7 @@ export default function ResumeReview() {
             <div key={idx} className="rounded-lg border bg-accent/30 p-3">
               <div className="flex items-center justify-between mb-2">
                 <label className="block text-xs text-muted-foreground">Category</label>
-                <AddRemoveBtn onRemove={() => removeSkillCategory(idx)} showRemove={content.skills.length > 1} />
+                <AddRemoveBtn onRemove={() => removeSkillCategory(idx)} showRemove={content.skills.length > 1} label="skill category" />
               </div>
               <Input value={cat.category} onChange={(e) => updateSkillCategory(idx, { category: e.target.value })} className="max-w-xs mb-2" />
               <div className="flex flex-wrap gap-2 mb-2">
@@ -392,7 +393,7 @@ export default function ResumeReview() {
                 placeholder="Certification name"
                 className="flex-1"
               />
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCertification(idx)}>
+              <Button type="button" variant="ghost" size="icon" aria-label="Remove certification" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCertification(idx)}>
                 <Minus className="h-4 w-4" />
               </Button>
             </div>
@@ -412,7 +413,7 @@ export default function ResumeReview() {
                 <label className="mb-1 block text-xs text-muted-foreground">Section Title</label>
                 <Input value={section.title} onChange={(e) => updateCustomSectionTitle(secIdx, e.target.value)} placeholder="e.g. Projects, Languages, Awards" className="max-w-xs" />
               </div>
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomSection(secIdx)}>
+              <Button type="button" variant="ghost" size="icon" aria-label="Remove custom section" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeCustomSection(secIdx)}>
                 <Minus className="h-4 w-4" />
               </Button>
             </div>
@@ -428,7 +429,7 @@ export default function ResumeReview() {
                     placeholder="Enter item..."
                   />
                   {section.items.length > 1 && (
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeCustomItem(secIdx, itemIdx)}>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Remove item" className="h-7 w-7 mt-1 text-destructive hover:text-destructive" onClick={() => removeCustomItem(secIdx, itemIdx)}>
                       <Minus className="h-3 w-3" />
                     </Button>
                   )}

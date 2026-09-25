@@ -371,7 +371,7 @@ export default function AdminPanel() {
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
       <div className="flex items-center gap-3 mb-8">
-        <Button variant="ghost" size="icon" onClick={() => setView('dashboard')}>
+        <Button variant="ghost" size="icon" aria-label="Back to dashboard" onClick={() => setView('dashboard')}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div>

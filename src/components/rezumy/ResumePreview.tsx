@@ -13,8 +13,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import { TemplateStyle } from '@/types/resume';
 import { cleanSpacedText } from '@/lib/pdfTextExtractor';
-import jsPDF from 'jspdf';
-import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
+// jspdf/docx are only needed at export-click time, and are heavy (jspdf
+// pulls in html2canvas transitively) — dynamically imported inside each
+// download handler below instead of loaded into the initial bundle.
 
 const TEMPLATE_OPTIONS: Array<{ id: TemplateStyle; label: string; description: string }> = [
   { id: 'ats-standard', label: 'ATS Standard Clean', description: 'Classic 1-column layout with right-aligned dates & high ATS compatibility' },
@@ -24,10 +25,10 @@ const TEMPLATE_OPTIONS: Array<{ id: TemplateStyle; label: string; description: s
 ];
 
 export default function ResumePreview() {
-  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session, pendingResume, resumes } = useApp();
+  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session, pendingResumeData, pendingResumeFilename, resumes } = useApp();
   const { toast } = useToast();
   const { canCreateResume, remaining, incrementUsage } = useSubscription(session?.user?.id);
-  const resume = getSelectedResume() || (pendingResume ? { id: 'pending', filename: 'Tailored Resume', uploadDate: '', fileSize: '', lastModified: '', content: pendingResume } : resumes[0]);
+  const resume = getSelectedResume() || (pendingResumeData ? { id: 'pending', filename: pendingResumeFilename || 'Tailored Resume', uploadDate: '', fileSize: '', lastModified: '', content: pendingResumeData } : resumes[0]);
   const resumeRef = useRef<HTMLDivElement>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateStyle>('ats-standard');
   const [coverLetter, setCoverLetter] = useState<string | null>(null);
@@ -61,8 +62,9 @@ export default function ResumePreview() {
     return cleanSpacedText(raw);
   };
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     toast({ title: 'Generating PDF...', description: 'Please wait a moment.' });
+    const { default: jsPDF } = await import('jspdf');
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const margin = selectedTemplate === 'minimalist' ? 15 : 20;
@@ -211,6 +213,7 @@ export default function ResumePreview() {
 
   const handleDownloadDOCX = async () => {
     toast({ title: 'Generating DOCX...', description: 'Please wait a moment.' });
+    const { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } = await import('docx');
 
     const font = selectedTemplate === 'executive-classic' ? 'Times New Roman' : 'Calibri';
     const primaryColor = selectedTemplate === 'modern-tech' ? '0F766E' : '222222';
@@ -356,8 +359,9 @@ export default function ResumePreview() {
     }
   };
 
-  const downloadCoverLetterPDF = () => {
+  const downloadCoverLetterPDF = async () => {
     if (!coverLetter) return;
+    const { default: jsPDF } = await import('jspdf');
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const margin = 20;
     const usableWidth = doc.internal.pageSize.getWidth() - margin * 2;
@@ -371,6 +375,7 @@ export default function ResumePreview() {
 
   const downloadCoverLetterDOCX = async () => {
     if (!coverLetter) return;
+    const { Document, Packer, Paragraph, TextRun } = await import('docx');
     const paragraphs = coverLetter.split('\n').filter(Boolean).map(
       (line) => new Paragraph({
         children: [new TextRun({ text: line, size: 22, font: 'Calibri' })],
@@ -406,8 +411,8 @@ export default function ResumePreview() {
     setDownloadDialogOpen(false);
     const saved = await saveIfNeeded();
     if (!saved) return;
-    if (format === 'pdf') handleDownloadPDF();
-    else handleDownloadDOCX();
+    if (format === 'pdf') await handleDownloadPDF();
+    else await handleDownloadDOCX();
   };
 
   const handleSaveAndCreateAnother = async () => {
@@ -419,7 +424,7 @@ export default function ResumePreview() {
     <div className="mx-auto max-w-7xl p-3 sm:p-4 md:p-8">
       <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => setView('editor')}>
+          <Button variant="ghost" size="icon" aria-label="Back to editor" className="shrink-0" onClick={() => setView('editor')}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <h2 className="text-xl sm:text-2xl font-bold text-foreground">Resume Preview</h2>

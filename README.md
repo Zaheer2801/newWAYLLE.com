@@ -1,73 +1,62 @@
-# Welcome to your Lovable project
+# ProudCV
 
-## Project info
+AI-powered resume tailoring: upload a resume, paste or scrape a job posting, get an AI-optimized version matched to that job, and export it as PDF/DOCX. Also includes a company watchlist with automated job discovery, an application pipeline tracker, and a credit-based paid plan (Dodo Payments).
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Tech stack
 
-## How can I edit this code?
+- **Frontend:** React 18 + TypeScript + Vite, shadcn/ui + Tailwind CSS, TanStack Query, React Router
+- **Backend:** Supabase (Postgres + Row Level Security, Auth, Edge Functions on Deno)
+- **AI/integrations:** Google Gemini (resume optimization, chat, job extraction), Firecrawl (job/career-page scraping), Dodo Payments (checkout + webhooks)
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Getting started
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+npm install
+cp .env.example .env   # then fill in your Supabase project's values
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+The dev server picks a free port starting at 8080 if it's already in use.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Scripts
 
-**Use GitHub Codespaces**
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start the Vite dev server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit -p tsconfig.app.json` | Type check |
+| `npm run test` / `npm run test:watch` | Vitest |
+| `npm audit` | Dependency vulnerability scan |
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+CI (`.github/workflows/ci.yml`) runs all of the above on every PR and push to `main`.
 
-## What technologies are used for this project?
+## Environment variables
 
-This project is built with:
+**Frontend** (`.env`, see `.env.example`) — these are the Supabase **anon/publishable** key and URL, safe to expose client-side (protected by RLS, not secrets):
+- `VITE_SUPABASE_PROJECT_ID`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `VITE_SUPABASE_URL`
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+**Edge Function secrets** — set these in the Supabase dashboard (Project Settings → Edge Functions → Secrets) or via `supabase secrets set`, never in this repo:
 
-## How can I deploy this project?
+| Secret | Used by |
+|---|---|
+| `GEMINI_API_KEY` | `extract-job`, `extract-resume`, `optimize-resume`, `generate-cover-letter`, `rewrite-bullet`, `suggest-job-roles`, `discover-jobs`, `waylle-chat` |
+| `FIRECRAWL_API_KEY` | `scrape-job-url`, `extract-company-info`, `resolve-career-page`, `discover-jobs` |
+| `DODO_PAYMENTS_API_KEY` | `create-dodo-checkout` |
+| `DODO_WEBHOOK_SECRET` | `dodo-webhook` (HMAC signature verification) |
+| `ADMIN_ACCESS_CODE` | `admin-access` |
+| `CRON_SECRET` | `discover-jobs` (verifies the request came from the scheduled `pg_cron` job, not an arbitrary caller — see `supabase/migrations/20260922100200_secure_discover_jobs_cron.sql`) |
+| `BROWSER_AGENT_URL` / `BROWSER_AGENT_SECRET` | `browser-agent` (points at the companion service in `browser-agent-service/`) |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | provided automatically by the Supabase Edge Functions runtime |
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+## Database
 
-## Can I connect a custom domain to my Lovable project?
+Migrations live in `supabase/migrations/`, applied in filename order via `supabase db push` (or the Supabase dashboard SQL editor). They're additive — each fix or schema change is its own numbered file rather than editing history in place.
 
-Yes, you can!
+## Project docs
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- [`docs/QA_AUDIT_REPORT.md`](docs/QA_AUDIT_REPORT.md) — full QA/security audit: findings, evidence, remediation plan, quality scorecard
+- [`docs/BUG_REPORT.md`](docs/BUG_REPORT.md) — reproducible bug list
+- [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) — proposed test case backlog

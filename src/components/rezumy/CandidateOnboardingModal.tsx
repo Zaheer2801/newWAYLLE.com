@@ -50,7 +50,7 @@ export default function CandidateOnboardingModal({
   onOpenChange,
   onComplete,
 }: CandidateOnboardingModalProps) {
-  const { session, resumes, addResume, setIsAiLoading } = useApp();
+  const { session, resumes, addResume, setIsAiLoading, updateCandidateProfile } = useApp();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -106,16 +106,24 @@ export default function CandidateOnboardingModal({
     setIsUploading(true);
     toast({ title: 'Extracting Master Resume...', description: 'Parsing your resume content.' });
 
+    let text = '';
     try {
-      const text = await extractTextFromFile(file);
-      if (!text || text.trim().length < 20) {
-        toast({ title: 'Could not read file', description: 'Please upload a readable PDF or DOCX file.', variant: 'destructive' });
-        setIsUploading(false);
-        return;
-      }
+      text = await extractTextFromFile(file);
+    } catch (err: any) {
+      toast({ title: 'Could not read file', description: err.message || 'Please upload a readable PDF or DOCX file.', variant: 'destructive' });
+      setIsUploading(false);
+      return;
+    }
 
+    if (!text || text.trim().length < 20) {
+      toast({ title: 'Could not read file', description: 'Please upload a readable PDF or DOCX file.', variant: 'destructive' });
+      setIsUploading(false);
+      return;
+    }
+
+    const filename = file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ');
+    try {
       const { data, error, response } = await supabase.functions.invoke('extract-resume', { body: { text } });
-      const filename = file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ');
 
       const newResume: Resume = {
         id: `resume-${Date.now()}`,
@@ -141,8 +149,31 @@ export default function CandidateOnboardingModal({
       setUploadedFileName(file.name);
       toast({ title: 'Master Resume Uploaded! 📄', description: `${filename} added to your Resume Library.` });
     } catch (err: any) {
-      toast({ title: 'Resume Parsing Warning', description: 'Uploaded resume to your library.', variant: 'default' });
+      // Raw text WAS extracted successfully above — only the AI structuring
+      // call failed, so fall back to a minimal resume record rather than
+      // losing the upload entirely.
+      const newResume: Resume = {
+        id: `resume-${Date.now()}`,
+        filename,
+        uploadDate: new Date().toISOString().split('T')[0],
+        fileSize: '—',
+        lastModified: new Date().toISOString().split('T')[0],
+        content: {
+          name: fullName || 'Candidate Name',
+          email: email || 'candidate@example.com',
+          phone: phone || '',
+          location: location || '',
+          linkedin: '',
+          summary: text.slice(0, 200),
+          experience: [],
+          education: [],
+          skills: [{ category: 'Core', skills: ['Professional'] }],
+          certifications: [],
+        },
+      };
+      addResume(newResume);
       setUploadedFileName(file.name);
+      toast({ title: 'Resume Parsing Warning', description: 'Uploaded with limited details — you can edit them later.', variant: 'default' });
     } finally {
       setIsUploading(false);
     }

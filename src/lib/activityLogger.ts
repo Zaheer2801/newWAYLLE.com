@@ -11,7 +11,11 @@ export type ActivityAction =
   | 'tailored_resume_saved'
   | 'gmail_draft_opened'
   | 'signed_in'
-  | 'signed_out';
+  | 'signed_out'
+  | 'company_tracked'
+  | 'job_preferences_saved'
+  | 'application_saved'
+  | 'application_status_updated';
 
 export async function logActivity(action: ActivityAction, details: Record<string, any> = {}) {
   try {

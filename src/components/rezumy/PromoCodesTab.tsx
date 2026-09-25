@@ -254,10 +254,10 @@ export default function PromoCodesTab() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                          <Button variant="ghost" size="icon" aria-label={`Edit promo code ${p.code}`} onClick={() => openEdit(p)}>
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDelete(p.id)} className="text-destructive hover:text-destructive">
+                          <Button variant="ghost" size="icon" aria-label={`Delete promo code ${p.code}`} onClick={() => handleDelete(p.id)} className="text-destructive hover:text-destructive">
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>

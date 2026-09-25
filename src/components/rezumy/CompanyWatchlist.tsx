@@ -91,8 +91,20 @@ async function readPlainText(file: File): Promise<string> {
   });
 }
 
+const MAX_BULK_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+
 async function parseBulkFile(file: File): Promise<string> {
+  if (file.size > MAX_BULK_FILE_SIZE_BYTES) {
+    throw new Error('File is too large (max 5MB). Please split it into smaller batches.');
+  }
   const ext = file.name.split('.').pop()?.toLowerCase();
+  // xlsx (SheetJS) has known prototype-pollution/ReDoS advisories with no
+  // upstream fix on the published npm package (GHSA-4r6h-8v6p-xvw6,
+  // GHSA-5pgg-2g8v-p4x9). This is the only place in the app that parses
+  // (rather than only writes) an xlsx/xls file, and only on user-uploaded
+  // content the uploading user chose themselves — the size cap above bounds
+  // the ReDoS blast radius. A full migration off xlsx for read paths (e.g.
+  // to exceljs) is tracked separately rather than rushed here.
   if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') return extractSpreadsheetRows(file);
   if (ext === 'docx' || ext === 'doc') {
     const buffer = await file.arrayBuffer();

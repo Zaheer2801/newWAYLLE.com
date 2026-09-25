@@ -177,8 +177,6 @@ export default function JobIntake() {
     }
   };
 
-import { extractTextFromFile } from '@/lib/pdfTextExtractor';
-
   const handleUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];

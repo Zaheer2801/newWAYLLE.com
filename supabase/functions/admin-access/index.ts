@@ -20,20 +20,35 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
-    const { code } = await req.json();
-    const ADMIN_ACCESS_CODE = Deno.env.get('ADMIN_ACCESS_CODE');
-    if (!ADMIN_ACCESS_CODE) throw new Error('ADMIN_ACCESS_CODE is not configured');
-
-    if (!code || typeof code !== 'string' || !timingSafeEqual(code, ADMIN_ACCESS_CODE)) {
-      return new Response(JSON.stringify({ error: 'Invalid access code' }), {
-        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    const identifier = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
 
     const admin = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
+
+    // Checked before even comparing the submitted code, so a locked-out
+    // caller can't keep probing at all.
+    const { data: isLocked, error: lockCheckError } = await admin.rpc('is_admin_access_locked', { p_identifier: identifier });
+    if (lockCheckError) throw lockCheckError;
+    if (isLocked) {
+      return new Response(JSON.stringify({ error: 'Too many failed attempts. Try again later.' }), {
+        status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { code } = await req.json();
+    const ADMIN_ACCESS_CODE = Deno.env.get('ADMIN_ACCESS_CODE');
+    if (!ADMIN_ACCESS_CODE) throw new Error('ADMIN_ACCESS_CODE is not configured');
+
+    if (!code || typeof code !== 'string' || !timingSafeEqual(code, ADMIN_ACCESS_CODE)) {
+      await admin.rpc('record_admin_access_failure', { p_identifier: identifier });
+      return new Response(JSON.stringify({ error: 'Invalid access code' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    await admin.rpc('clear_admin_access_failures', { p_identifier: identifier });
 
     // Find or create the fixed admin identity.
     let userId: string;

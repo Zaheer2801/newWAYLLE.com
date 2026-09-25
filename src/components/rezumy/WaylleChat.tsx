@@ -228,6 +228,7 @@ export default function WaylleChat() {
             animate={{ scale: 1 }}
             exit={{ scale: 0 }}
             onClick={() => setOpen(true)}
+            aria-label="Open Waylle chat assistant"
             className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-xl shadow-emerald-500/30 flex items-center justify-center hover:scale-110 active:scale-95 transition-transform"
           >
             <MessageCircle className="h-6 w-6" />
@@ -251,7 +252,7 @@ export default function WaylleChat() {
                 <span className="font-semibold text-foreground">Waylle</span>
                 <span className="text-[10px] bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded-full">AI</span>
               </div>
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setOpen(false)}>
+              <Button variant="ghost" size="icon" aria-label="Close chat" className="h-7 w-7" onClick={() => setOpen(false)}>
                 <X className="h-4 w-4" />
               </Button>
             </div>
@@ -307,7 +308,7 @@ export default function WaylleChat() {
                 maxLength={500}
                 disabled={isTyping}
               />
-              <Button size="icon" className="h-9 w-9 bg-emerald-500 hover:bg-emerald-400" onClick={send} disabled={!input.trim() || isTyping}>
+              <Button size="icon" aria-label="Send message" className="h-9 w-9 bg-emerald-500 hover:bg-emerald-400" onClick={send} disabled={!input.trim() || isTyping}>
                 <Send className="h-4 w-4" />
               </Button>
             </div>

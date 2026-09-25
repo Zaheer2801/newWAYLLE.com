@@ -43,7 +43,7 @@ export default function Header() {
       <div className="mx-auto flex h-14 sm:h-16 max-w-7xl items-center justify-between px-3 sm:px-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {showBack && (
-            <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8 sm:h-9 sm:w-9" onClick={() => {
+            <Button variant="ghost" size="icon" aria-label="Go back" className="shrink-0 h-8 w-8 sm:h-9 sm:w-9" onClick={() => {
               const back: Record<string, string> = { dashboard: 'home', 'candidate-profile': 'dashboard', 'resume-review': 'dashboard', 'job-intake': 'dashboard', matching: 'job-intake', editor: 'matching', preview: 'editor', history: 'dashboard', admin: 'dashboard', watchlist: 'dashboard', pipeline: 'dashboard' };
               setView((back[view] || 'home') as any);
             }}>
@@ -67,6 +67,7 @@ export default function Header() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             onClick={toggleTheme}
             className="h-8 w-8 sm:h-9 sm:w-9 text-muted-foreground"
           >
