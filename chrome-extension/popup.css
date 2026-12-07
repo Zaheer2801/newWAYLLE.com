@@ -1,0 +1,94 @@
+body {
+  margin: 0;
+  width: 320px;
+  background: #FAF7F2;
+  color: #1E1E24;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.container {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px 4px 10px 4px;
+  background: #7569DE;
+  color: #FFFFFF;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+h1 {
+  margin: 0;
+  font-size: 14px;
+}
+
+p {
+  margin: 0;
+  font-size: 11px;
+  color: #6B6872;
+}
+
+label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #3D3B44;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid #E2DBD0;
+  background: #FFFFFF;
+  color: #1E1E24;
+  padding: 8px;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  flex: 1;
+  border-radius: 999px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+}
+
+.btn-primary {
+  background: #7569DE;
+  color: #FFFFFF;
+}
+
+.btn-secondary {
+  background: #EDE7DD;
+  color: #1E1E24;
+}
+
+.status {
+  min-height: 16px;
+  color: #7569DE;
+  font-size: 11px;
+  font-weight: 600;
+}

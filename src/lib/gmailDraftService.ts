@@ -18,16 +18,16 @@ export function getFullResumeContent(
   job?: JobDescription | null,
   tailoredResume?: ResumeContent | null
 ): ResumeContent {
-  const name = tailoredResume?.name || candidateProfile?.full_name || 'Zaheer Abbas Shaik';
-  const email = tailoredResume?.email || candidateProfile?.email || 'zaheersap2801@gmail.com';
-  const phone = tailoredResume?.phone || candidateProfile?.phone || '+1 (555) 019-2834';
-  const location = tailoredResume?.location || candidateProfile?.current_location || 'Santa Clara, CA';
-  const linkedin = tailoredResume?.linkedin || candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik';
-  const yearsExp = candidateProfile?.years_of_experience || 9;
-  const targetTitle = job?.title || 'Senior SAP & Enterprise Systems Specialist';
-  const targetCompany = job?.company || 'Enterprise Solutions Inc.';
+  const name = tailoredResume?.name || candidateProfile?.full_name || 'Candidate';
+  const email = tailoredResume?.email || candidateProfile?.email || '';
+  const phone = tailoredResume?.phone || candidateProfile?.phone || '';
+  const location = tailoredResume?.location || candidateProfile?.current_location || '';
+  const linkedin = tailoredResume?.linkedin || candidateProfile?.linkedin_url || '';
+  const yearsExp = candidateProfile?.years_of_experience || 5;
+  const targetTitle = job?.title || 'Software Engineer';
+  const targetCompany = job?.company || 'Target Company';
 
-  let experience = tailoredResume?.experience && tailoredResume.experience.length >= 3 
+  const experience = tailoredResume?.experience && tailoredResume.experience.length >= 3 
     ? tailoredResume.experience 
     : [
         {
@@ -36,11 +36,11 @@ export function getFullResumeContent(
           location: job?.location || location,
           dateRange: '2021 - Present',
           bullets: [
-            `Architected and deployed end-to-end ${job?.skills?.[0] || 'SAP EWM'} enterprise execution pipelines, driving a 42% operational throughput increase.`,
-            `Spearheaded cross-functional S/4HANA migration projects for Fortune 500 supply chain clients, ensuring 99.9% data integrity across high-volume transactions.`,
-            `Designed high-availability system integrations and microservices aligning with strict SLA requirements for ${targetTitle} functions.`,
-            `Engineered automated monitoring and telemetry tools, reducing critical incident resolution times by 35% across global operational sites.`,
-            `Mentored and coached junior engineers, establishing standardized technical documentation, deployment standards, and peer code review guidelines.`,
+            `Built and maintained production ${job?.skills?.[0] || 'platform'} workflows for ${targetTitle} operations.`,
+            `Partnered with engineering and product teams to migrate core systems and maintain reliable data integrity.`,
+            `Designed service integrations aligning with team SLA targets for ${targetTitle}.`,
+            `Set up monitoring and debugging tools that shortened incident triage across core services.`,
+            `Wrote technical docs and ran peer reviews with junior team members.`,
           ],
         },
         {
@@ -281,31 +281,49 @@ function cleanUnicode(str: string): string {
     .replace(/\u00A0/g, ' ');
 }
 
+function encodeBase64UrlUtf8(rawMessage: string): string {
+  const bytes = new TextEncoder().encode(rawMessage);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 /**
  * Creates an RFC 2822 formatted MIME message string with Base64 PDF attachment
  */
-export async function buildRawMimeMessage(options: GmailDraftOptions): Promise<string> {
-  const candidateName = cleanUnicode(options.candidateProfile?.full_name || 'Zaheer Abbas Shaik');
-  const candidateEmail = options.candidateProfile?.email || 'zaheersap2801@gmail.com';
+export async function buildRawMimeMessage(
+  options: GmailDraftOptions & { threadMessageId?: string }
+): Promise<string> {
+  const candidateName = cleanUnicode(options.candidateProfile?.full_name || 'Candidate');
+  const candidateEmail = options.candidateProfile?.email || 'me';
   const recipient = options.recipientEmail || `careers@${options.job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.com`;
   const rawTitle = cleanUnicode(options.job.title);
   const rawCompany = cleanUnicode(options.job.company);
   const subject = `Application for ${rawTitle} - ${candidateName}`;
-  const boundary = `====_ProudCV_Boundary_${Date.now()}_====`;
+  const boundary = `====_Waylle_Boundary_${Date.now()}_====`;
 
   const pdfBase64 = await generateBase64Pdf(options.candidateProfile, options.job, options.tailoredResume);
   const pdfFilename = `${candidateName.replace(/\s+/g, '_')}_${rawTitle.replace(/[^a-z0-9]/gi, '_')}_Resume.pdf`;
 
   const bodyText = cleanUnicode(
-    options.coverLetterText || `Dear Hiring Team at ${rawCompany},\n\nPlease find attached my tailored ATS resume for the ${rawTitle} position.\n\nBest regards,\n${candidateName}\n${candidateEmail}`
+    options.coverLetterText || `Hi ${rawCompany} Team,\n\nI've attached my tailored resume for the ${rawTitle} role.\n\nBest,\n${candidateName}\n${candidateEmail !== 'me' ? candidateEmail : ''}`.trim()
   );
 
-  const message = [
-    `From: "${candidateName}" <${candidateEmail}>`,
+  const headers = [
+    ...(candidateEmail !== 'me' ? [`From: "${candidateName}" <${candidateEmail}>`] : []),
     `To: <${recipient}>`,
     `Subject: ${subject}`,
+    ...(options.threadMessageId
+      ? [`In-Reply-To: ${options.threadMessageId}`, `References: ${options.threadMessageId}`]
+      : []),
     `MIME-Version: 1.0`,
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
+  ];
+
+  const message = [
+    ...headers,
     ``,
     `--${boundary}`,
     `Content-Type: text/plain; charset=UTF-8`,
@@ -323,17 +341,7 @@ export async function buildRawMimeMessage(options: GmailDraftOptions): Promise<s
     `--${boundary}--`,
   ].join('\r\n');
 
-  // Proper UTF-8 binary Base64URL encoding
-  const bytes = new TextEncoder().encode(message);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-
-  return btoa(binary)
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return encodeBase64UrlUtf8(message);
 }
 
 export interface GmailDraftResult {
@@ -348,10 +356,10 @@ export interface GmailDraftResult {
  * Creates a Gmail Draft in Google Workspace / Gmail API or launches Web Compose Fallback
  */
 export async function createGmailDraft(options: GmailDraftOptions, oauthToken?: string): Promise<GmailDraftResult> {
-  const candidateName = options.candidateProfile?.full_name || 'Zaheer Abbas Shaik';
+  const candidateName = options.candidateProfile?.full_name || 'Candidate';
   const recipient = options.recipientEmail || `careers@${options.job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.com`;
   const subject = `Application for ${options.job.title} - ${candidateName}`;
-  const body = options.coverLetterText || `Dear Hiring Team at ${options.job.company},\n\nPlease find attached my tailored ATS resume for the ${options.job.title} position.\n\nBest regards,\n${candidateName}`;
+  const body = options.coverLetterText || `Hi ${options.job.company} Team,\n\nPlease find attached my tailored resume for the ${options.job.title} position.\n\nBest,\n${candidateName}`;
 
   if (oauthToken) {
     try {
@@ -392,7 +400,7 @@ export async function createGmailDraft(options: GmailDraftOptions, oauthToken?: 
           apiError: errMsg,
         };
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.warn('Gmail API draft call failed:', e);
     }
   }
@@ -406,4 +414,140 @@ export async function createGmailDraft(options: GmailDraftOptions, oauthToken?: 
     draftUrl: webComposeUrl,
     message: `Pre-filled Gmail Compose opened! Tailored PDF resume downloaded—click 📎 Attachment in Gmail to attach.`,
   };
+}
+
+/**
+ * Direct Auto-Send (no Drafts): sends the Cover Letter + attached Resume PDF directly
+ * via Gmail API `users/me/messages/send`.
+ */
+export async function sendGmailApplication(
+  options: GmailDraftOptions & { threadId?: string; threadMessageId?: string },
+  oauthToken?: string
+): Promise<{ ok: boolean; sentMessageId?: string; error?: string }> {
+  if (!oauthToken) {
+    return { ok: false, error: 'Connect Gmail OAuth first to enable direct auto-send.' };
+  }
+  try {
+    const raw = await buildRawMimeMessage(options);
+    const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${oauthToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        raw,
+        ...(options.threadId ? { threadId: options.threadId } : {}),
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      return { ok: false, error: errData?.error?.message || `Gmail send HTTP ${res.status}` };
+    }
+    const sent = await res.json().catch(() => ({}));
+    return { ok: true, sentMessageId: sent.id };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to send application via Gmail.' };
+  }
+}
+
+/**
+ * Filters incoming emails before auto-replying so Waylle NEVER replies to noreply bots,
+ * automated ATS application confirmations, or rejection emails.
+ */
+export function shouldAutoReplyRecruiterEmail(email: {
+  from: string;
+  subject: string;
+  snippet: string;
+}): { shouldReply: boolean; reason: string } {
+  const fromLower = (email.from || '').toLowerCase();
+  const bodyLower = `${email.subject || ''} ${email.snippet || ''}`.toLowerCase();
+
+  if (/(no-?reply|donotreply|notifications@|mailer-daemon)/i.test(fromLower)) {
+    return { shouldReply: false, reason: 'Skipped automated noreply sender' };
+  }
+  if (/(unfortunately|not moving forward|other candidates|position has been filled|thank you for applying|application received)/i.test(bodyLower)) {
+    return { shouldReply: false, reason: 'Skipped automated receipt or rejection notice' };
+  }
+  if (/(interview|availability|schedule|chat|call|resume|salary|compensation|role|opportunity|recruiter|hiring)/i.test(bodyLower)) {
+    return { shouldReply: true, reason: 'Matched human recruiter / interview inquiry' };
+  }
+  return { shouldReply: false, reason: 'Unclassified message — held for human review' };
+}
+
+/**
+ * Sends the End-of-Day CSV application summary email directly to the user's Gmail.
+ */
+export async function sendDailyCsvReportViaGmail(
+  params: {
+    toEmail: string;
+    candidateName?: string;
+    dateStr: string;
+    todayCount: number;
+    totalCount: number;
+    csvFilename: string;
+    csvContent: string;
+  },
+  oauthToken?: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!oauthToken) {
+    return { ok: false, error: 'Connect Gmail OAuth to send directly to your inbox (or download CSV locally).' };
+  }
+  if (!params.toEmail) {
+    return { ok: false, error: 'Missing recipient Gmail address.' };
+  }
+
+  const boundary = `====_Waylle_EOD_CSV_${Date.now()}_====`;
+  const summaryBody = [
+    `Hi ${params.candidateName || 'there'},`,
+    '',
+    `Here is your Waylle End-of-Day application report for ${params.dateStr}:`,
+    `- Applications logged today: ${params.todayCount}`,
+    `- Total tracked across your pipeline: ${params.totalCount}`,
+    '',
+    `Your detailed CSV (${params.csvFilename}) is attached.`,
+    '',
+    '— Waylle',
+  ].join('\r\n');
+
+  const csvBase64 = btoa(unescape(encodeURIComponent(params.csvContent)));
+  const rawMime = [
+    `To: <${params.toEmail}>`,
+    `Subject: Waylle Daily Report (${params.dateStr}) - ${params.todayCount} Applied`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    ``,
+    `--${boundary}`,
+    `Content-Type: text/plain; charset=UTF-8`,
+    `Content-Transfer-Encoding: 8bit`,
+    ``,
+    summaryBody,
+    ``,
+    `--${boundary}`,
+    `Content-Type: text/csv; name="${params.csvFilename}"`,
+    `Content-Disposition: attachment; filename="${params.csvFilename}"`,
+    `Content-Transfer-Encoding: base64`,
+    ``,
+    csvBase64,
+    ``,
+    `--${boundary}--`,
+  ].join('\r\n');
+
+  try {
+    const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${oauthToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ raw: encodeBase64UrlUtf8(rawMime) }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      return { ok: false, error: errData?.error?.message || `Gmail send HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to email EOD CSV report.' };
+  }
 }

@@ -40,7 +40,15 @@ export default function ResumeReview() {
   const [resumeName, setResumeName] = useState(pendingResumeFilename || '');
   const [rewritingBullet, setRewritingBullet] = useState<string | null>(null); // "expIdx-bulletIdx"
 
-  if (!content) return null;
+  if (!content) {
+    return (
+      <div className="mx-auto max-w-md text-center py-16 px-4 space-y-4">
+        <h3 className="font-display text-xl font-bold text-foreground">No Resume Loaded for Review</h3>
+        <p className="text-sm text-muted-foreground">Upload a PDF or DOCX from the Command Center to inspect and edit its sections.</p>
+        <Button onClick={() => setView('dashboard')}>Back to Command Center</Button>
+      </div>
+    );
+  }
 
   const updateField = (field: keyof ResumeContent, value: any) => {
     setContent({ ...content, [field]: value });
@@ -147,7 +155,7 @@ export default function ResumeReview() {
   };
 
   const handleConfirm = () => {
-    confirmResumeUpload(resumeName, content);
+    confirmResumeUpload(resumeName, content, 'dashboard');
   };
 
   const AddRemoveBtn = ({ onAdd, onRemove, showRemove = true, label = 'item' }: { onAdd?: () => void; onRemove?: () => void; showRemove?: boolean; label?: string }) => (
@@ -449,10 +457,13 @@ export default function ResumeReview() {
       </Button>
 
       {/* Bottom Actions */}
-      <div className="flex justify-end gap-3 pb-8">
+      <div className="flex flex-wrap justify-end gap-3 pb-8">
         <Button variant="outline" onClick={() => setView('dashboard')}>Cancel</Button>
-        <Button onClick={handleConfirm} size="lg" className="gap-2">
-          <Check className="h-4 w-4" /> Confirm & Save Resume
+        <Button variant="outline" onClick={() => confirmResumeUpload(resumeName, content, 'dashboard')} className="gap-2">
+          <Check className="h-4 w-4" /> Save to Library
+        </Button>
+        <Button onClick={() => confirmResumeUpload(resumeName, content, 'job-intake')} size="lg" className="gap-2 bg-[#7569DE] hover:bg-[#6558d3] text-white">
+          <Sparkles className="h-4 w-4" /> Save & Tailor for Job
         </Button>
       </div>
     </div>

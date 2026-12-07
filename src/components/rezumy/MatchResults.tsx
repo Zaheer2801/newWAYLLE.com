@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, ChevronRight, CheckCircle, XCircle, Loader2, ShieldCheck, AlertTriangle, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,23 +8,12 @@ import { Progress } from '@/components/ui/progress';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
 import JobEligibilityModal, { evaluateEligibility } from './JobEligibilityModal';
-import { CandidateProfile } from '@/types/resume';
+import TailoringStepper from './TailoringStepper';
 
 export default function MatchResults() {
-  const { resumes, matchResults, selectedResumeId, selectResume, generateOptimizations, setView, currentJob, session } = useApp();
+  const { resumes, matchResults, selectedResumeId, selectResume, generateOptimizations, setView, currentJob, candidateProfile } = useApp();
   const { toast } = useToast();
   const [eligibilityModalOpen, setEligibilityModalOpen] = useState(false);
-  const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
-
-  useEffect(() => {
-    const userId = session?.user?.id || 'guest';
-    const saved = localStorage.getItem(`candidate_profile_${userId}`);
-    if (saved) {
-      try {
-        setCandidateProfile(JSON.parse(saved));
-      } catch (e) {}
-    }
-  }, [session]);
 
   const eligibility = evaluateEligibility(currentJob, candidateProfile);
 
@@ -44,6 +33,7 @@ export default function MatchResults() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
+      <TailoringStepper current="matching" />
       <div>
         <h2 className="text-2xl font-bold text-foreground">Resume Match Results</h2>
         <p className="text-muted-foreground">Your resumes ranked by compatibility with the job description.</p>
@@ -90,7 +80,22 @@ export default function MatchResults() {
       )}
 
       <div className="space-y-4">
-        {matchResults.map((match, index) => {
+        {(resumes.length === 0 || matchResults.length === 0) ? (
+          <Card className="p-8 text-center space-y-4">
+            <h3 className="text-lg font-bold text-foreground">
+              {resumes.length === 0 ? 'No Resumes Found' : 'No Match Results Yet'}
+            </h3>
+            <p className="text-sm text-muted-foreground max-w-md mx-auto">
+              {resumes.length === 0
+                ? 'Upload at least one resume first so we can score it against this job description.'
+                : 'Add or select a job description to compute compatibility scores.'}
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={() => setView('dashboard')}>Back to Command Center</Button>
+              <Button onClick={() => setView('job-intake')}>Go to Job Details</Button>
+            </div>
+          </Card>
+        ) : matchResults.map((match, index) => {
           const resume = resumes.find((r) => r.id === match.resumeId);
           if (!resume) return null;
           const isBest = index === 0;

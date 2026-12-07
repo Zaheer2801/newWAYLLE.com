@@ -26,24 +26,36 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
     }
 
-    const { resume, job } = await req.json();
+    const { resume, job, intensity = 'balanced' } = await req.json();
     if (!resume || !job) {
       return new Response(JSON.stringify({ error: "Resume and job data are required." }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
+    const intensityInstruction =
+      intensity === 'surgical'
+        ? 'SURGICAL HUMAN-VOICE MODE: Keep 90%+ of the candidate\'s exact original words and sentence length variation intact. Only fix grammar/spacing/typos and bridge evidenced terminology (e.g., "Postgres" -> "PostgreSQL (SQL)"). NEVER paraphrase into formal prose.'
+        : intensity === 'honest'
+        ? 'STRICT HONEST MODE: Only refine phrasing and surface existing factual skills that match the job. NEVER invent new metrics, percentages, tools, or responsibilities not already evidenced in the original bullet.'
+        : intensity === 'aggressive'
+        ? 'AGGRESSIVE ATS BOOST MODE: Maximize relevant job-description keyword alignment, strong concrete action verbs, and impact framing while preserving factual accuracy of roles, employers, and core achievements.'
+        : 'BALANCED MODE: Improve clarity, plain action verbs, and natural job-description keyword alignment while staying faithful to the candidate\'s real achievements and natural human cadence.';
+
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
 
     const systemPrompt = `You are an expert ATS resume optimizer. Given a resume and a target job description, generate specific optimization suggestions to make the resume better match the job.
 
+TAILORING INTENSITY:
+${intensityInstruction}
+
 IMPORTANT RULES:
 - The suggestions MUST be relevant to the actual job description provided. Do NOT suggest generic software engineering improvements.
-- For the summary: rewrite it to highlight skills and experience that match the TARGET JOB.
-- For experience bullets: rewrite them to emphasize keywords, skills, and responsibilities from the TARGET JOB while keeping the candidate's actual achievements truthful.
-- Use action verbs, quantifiable metrics where possible, and incorporate keywords from the job description.
-- Keep the candidate's domain expertise — if they're an SAP consultant, keep SAP focus. If they're a marketer, keep marketing focus.
+- ANTI-AI-TRACE STYLE GUARD (CRITICAL): Write strictly like an understated human engineer/practitioner, NOT an LLM. NEVER use clichés ("spearheaded", "orchestrated", "leveraged", "synergized", "pioneered", "championed", "fostered", "results-driven", "proven track record", "cutting-edge", "dynamic environment"). NEVER append trailing participial padding clauses (", ensuring...", ", resulting in...", ", thereby improving...", ", driving measurable...") or rule-of-three buzzword stacks ("reliability, scalability, and performance").
+- PRESERVE HUMAN BURSTINESS & CLEAN GRAMMAR: Vary bullet lengths naturally (mix crisp 9-14 word bullets with 18-24 word technical details). Eliminate all double spaces, typos, punctuation errors, and past-tense mismatches.
+- For the summary: keep it concise and grounded in skills and experience matching the TARGET JOB.
+- For experience bullets: preserve the candidate's voice and domain expertise while surfacing JD keywords naturally.
 
 Return a JSON array of suggestion objects, each with:
 - section: "summary" or "experience"

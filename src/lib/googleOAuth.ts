@@ -1,15 +1,16 @@
 /**
  * Google OAuth 2.0 Integration Helper
- * Client ID: YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com
  */
 
 // This app uses the OAuth 2.0 Implicit Flow (response_type=token) below,
 // which never requires a client secret. Do not add one here — a secret
 // bundled into frontend code ships to every visitor's browser.
-export const GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 const GMAIL_SCOPES = [
   'https://www.googleapis.com/auth/gmail.compose',
+  'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/userinfo.email',
 ].join(' ');
 
@@ -46,6 +47,10 @@ export function disconnectGoogleAuth() {
  */
 export function initiateGoogleOAuth(customRedirectUri?: string): Promise<{ ok: boolean; token?: string; email?: string; error?: string }> {
   return new Promise((resolve) => {
+    if (!GOOGLE_CLIENT_ID) {
+      resolve({ ok: false, error: 'Set VITE_GOOGLE_CLIENT_ID in .env to enable Google OAuth popup.' });
+      return;
+    }
     // Ensure redirectUri matches Google Cloud Console exact string (e.g. http://localhost:8080 or http://localhost:8080/)
     const redirectUri = customRedirectUri || (window.location.origin.endsWith('/') ? window.location.origin.slice(0, -1) : window.location.origin);
     const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +

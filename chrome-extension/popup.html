@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Waylle Assisted Apply</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <img src="icons/icon48.png" width="32" height="32" alt="Waylle" style="border-radius: 8px;" />
+        <div>
+          <h1>Waylle Assisted Apply</h1>
+          <p id="syncBadge">Not yet synced — click Sync in Waylle or paste JSON</p>
+        </div>
+      </div>
+
+      <label for="profileJson">Candidate Autofill Profile (JSON)</label>
+      <textarea id="profileJson" rows="6" placeholder='{"fullName": "...", "email": "...", ...}'></textarea>
+
+      <div class="actions">
+        <button id="saveBtn" class="btn-secondary">Save Profile</button>
+        <button id="fillBtn" class="btn-primary">Autofill This Page</button>
+      </div>
+
+      <p id="status" class="status"></p>
+    </div>
+    <script src="content.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

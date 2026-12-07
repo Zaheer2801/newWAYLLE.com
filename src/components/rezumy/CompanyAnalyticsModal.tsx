@@ -212,7 +212,7 @@ export default function CompanyAnalyticsModal({
     const wsCompanies = XLSX.utils.json_to_sheet(companyRows);
     XLSX.utils.book_append_sheet(wb, wsCompanies, 'Companies Breakdown');
 
-    const filename = `ProudCV_Company_Analytics_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const filename = `Waylle_Company_Analytics_${new Date().toISOString().split('T')[0]}.xlsx`;
     XLSX.writeFile(wb, filename);
 
     toast({

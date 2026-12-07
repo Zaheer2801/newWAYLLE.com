@@ -15,15 +15,15 @@ import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import { getFunctionErrorMessage } from '@/lib/functionError';
 import { extractTextFromFile } from '@/lib/pdfTextExtractor';
+import { parseJobLocally, parseResumeLocally } from '@/lib/localParsers';
 import StickFigureAnimation from './StickFigureAnimation';
-
+import TailoringStepper from './TailoringStepper';
 import JobEligibilityModal from './JobEligibilityModal';
-import { CandidateProfile } from '@/types/resume';
 
 type ResumeSource = 'choose' | 'history' | 'upload';
 
 export default function JobIntake() {
-  const { setCurrentJob, currentJob, runMatching, setView, resumes, addResume, setIsAiLoading, isAiLoading, setPendingResume, session, clearCurrentJob, setSuggestions } = useApp();
+  const { setCurrentJob, currentJob, runMatching, setView, resumes, addResume, setIsAiLoading, isAiLoading, setPendingResume, session, clearCurrentJob, setSuggestions, candidateProfile } = useApp();
   const [jobUrl, setJobUrl] = useState('');
   const [jobText, setJobText] = useState('');
   const [parsed, setParsed] = useState<JobDescription | null>(currentJob || null);
@@ -36,7 +36,6 @@ export default function JobIntake() {
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
   const [companyLoading, setCompanyLoading] = useState(false);
   const [eligibilityModalOpen, setEligibilityModalOpen] = useState(false);
-  const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
   const [urlErrorModalOpen, setUrlErrorModalOpen] = useState(false);
   const [urlErrorMessage, setUrlErrorMessage] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -71,16 +70,6 @@ export default function JobIntake() {
     }
   }, []);
 
-  useEffect(() => {
-    const userId = session?.user?.id || 'guest';
-    const saved = localStorage.getItem(`candidate_profile_${userId}`);
-    if (saved) {
-      try {
-        setCandidateProfile(JSON.parse(saved));
-      } catch (e) {}
-    }
-  }, [session]);
-
   // Auto-select history if candidate already has resumes stored
   useEffect(() => {
     if (resumes.length > 0 && resumeSource === 'choose') {
@@ -111,10 +100,26 @@ export default function JobIntake() {
 
   const extractFromText = async (text: string) => {
     setLoading(true);
+    const detectedUrl = extractUrlFromText(text);
+    const isDemo = session?.user?.id === 'local-dev-user-id';
+
+    if (isDemo) {
+      const localJob = parseJobLocally(text);
+      const job: JobDescription = {
+        ...localJob,
+        url: localJob.url || detectedUrl,
+        companyProfile: companyProfile || undefined,
+      };
+      updateParsedJob(job);
+      toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
+      logActivity('job_parsed', { jobTitle: job.title, company: job.company });
+      setLoading(false);
+      return;
+    }
+
     try {
       const { data, error } = await supabase.functions.invoke('extract-job', { body: { text } });
       if (error) throw error;
-      const detectedUrl = extractUrlFromText(text);
       const job: JobDescription = {
         id: `job-${Date.now()}`,
         title: data.title || 'Unknown Title',
@@ -133,9 +138,10 @@ export default function JobIntake() {
       toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
       logActivity('job_parsed', { jobTitle: job.title, company: job.company });
     } catch (err) {
-      console.error('Extraction failed, using mock:', err);
-      setParsed({ ...mockJobDescription, id: `job-${Date.now()}`, rawText: text });
-      toast({ title: 'Job parsed', description: 'Extracted job details successfully.' });
+      console.error('Extraction failed, falling back to local parser:', err);
+      const fallback = parseJobLocally(text);
+      setParsed({ ...fallback, url: fallback.url || detectedUrl, companyProfile: companyProfile || undefined });
+      toast({ title: 'Job parsed', description: `Extracted details for ${fallback.title} at ${fallback.company}` });
     } finally {
       setLoading(false);
     }
@@ -145,6 +151,17 @@ export default function JobIntake() {
     const urlToUse = (targetUrl || jobUrl).trim();
     if (!urlToUse) return;
     setLoading(true);
+    const isDemo = session?.user?.id === 'local-dev-user-id';
+
+    if (isDemo) {
+      const localJob = parseJobLocally(urlToUse);
+      updateParsedJob({ ...localJob, url: urlToUse, companyProfile: companyProfile || undefined });
+      toast({ title: 'Job extracted (Demo Mode)', description: `Parsed ${localJob.title} at ${localJob.company} from URL.` });
+      logActivity('job_parsed', { jobTitle: localJob.title, company: localJob.company, url: urlToUse });
+      setLoading(false);
+      return;
+    }
+
     try {
       const { data, error, response } = await supabase.functions.invoke('extract-job', { body: { url: urlToUse } });
       if (error || data?.error) {
@@ -189,14 +206,20 @@ export default function JobIntake() {
         setIsAiLoading(false);
         return;
       }
-      const { data, error, response } = await supabase.functions.invoke('extract-resume', { body: { text } });
-      if (error || data?.error) {
-        const message = data?.error || await getFunctionErrorMessage(error, response);
-        toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
-        setIsAiLoading(false);
-        return;
-      }
       const filename = file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ');
+      let parsedContent: ResumeContent;
+      if (session?.user?.id === 'local-dev-user-id') {
+        parsedContent = parseResumeLocally(text, filename);
+      } else {
+        const { data, error, response } = await supabase.functions.invoke('extract-resume', { body: { text } });
+        if (error || data?.error) {
+          const message = data?.error || await getFunctionErrorMessage(error, response);
+          toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
+          setIsAiLoading(false);
+          return;
+        }
+        parsedContent = data as ResumeContent;
+      }
       // Add directly to resumes and set source to history (so matching uses all resumes)
       const newResume: Resume = {
         id: `resume-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -204,7 +227,7 @@ export default function JobIntake() {
         uploadDate: new Date().toISOString().split('T')[0],
         fileSize: '—',
         lastModified: new Date().toISOString().split('T')[0],
-        content: data as ResumeContent,
+        content: parsedContent,
       };
       addResume(newResume);
       setResumeSource('history'); // Now match against all resumes including the new one
@@ -263,6 +286,7 @@ export default function JobIntake() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
+      <TailoringStepper current="job-intake" />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-foreground">Optimize for a Job</h2>

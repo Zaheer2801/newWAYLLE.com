@@ -15,6 +15,7 @@ import { mockJobDescription } from '@/data/mockData';
 import JobPreferencesDialog from './JobPreferencesDialog';
 import PricingDialog from './PricingDialog';
 import { getFunctionErrorMessage } from '@/lib/functionError';
+import { parseJobLocally } from '@/lib/localParsers';
 import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
@@ -30,6 +31,47 @@ const WORK_AUTH_LABELS: Record<string, string> = {
 
 const FREE_COMPANY_CAP = 5;
 const PREMIUM_COMPANY_CAP = 100;
+
+const STARTER_PACKS: Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  companies: Array<{ name: string; url: string }>;
+}> = [
+  {
+    id: 'ai-labs',
+    title: 'AI & Frontier Labs',
+    subtitle: 'High-growth AI teams',
+    companies: [
+      { name: 'Anthropic', url: 'https://www.anthropic.com/careers' },
+      { name: 'OpenAI', url: 'https://openai.com/careers' },
+      { name: 'Perplexity', url: 'https://www.perplexity.ai/hub/careers' },
+      { name: 'Scale AI', url: 'https://scale.com/careers' },
+    ],
+  },
+  {
+    id: 'fintech',
+    title: 'Fintech & Payments',
+    subtitle: 'Modern finance leaders',
+    companies: [
+      { name: 'Stripe', url: 'https://stripe.com/jobs' },
+      { name: 'Plaid', url: 'https://plaid.com/careers' },
+      { name: 'Ramp', url: 'https://ramp.com/careers' },
+      { name: 'Brex', url: 'https://www.brex.com/careers' },
+    ],
+  },
+  {
+    id: 'devtools',
+    title: 'Cloud & DevTools',
+    subtitle: 'Developer-first platforms',
+    companies: [
+      { name: 'Vercel', url: 'https://vercel.com/careers' },
+      { name: 'Supabase', url: 'https://supabase.com/careers' },
+      { name: 'Linear', url: 'https://linear.app/careers' },
+      { name: 'Cloudflare', url: 'https://www.cloudflare.com/careers' },
+    ],
+  },
+];
 
 type BulkRowStatus = 'pending' | 'resolving' | 'added' | 'failed';
 interface BulkRow { name: string; hintUrl?: string; status: BulkRowStatus; detail?: string; }
@@ -146,6 +188,7 @@ export default function CompanyWatchlist() {
   const [bulkRunning, setBulkRunning] = useState(false);
   const [bulkFileParsing, setBulkFileParsing] = useState(false);
   const [bulkDragOver, setBulkDragOver] = useState(false);
+  const [addingPackId, setAddingPackId] = useState<string | null>(null);
   const bulkFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -200,10 +243,21 @@ export default function CompanyWatchlist() {
     }
   };
 
+  const inferLocalCareerUrl = (name: string) => {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return slug ? `https://${slug}.com/careers` : '';
+  };
+
   const handleFindCareerPage = async () => {
     if (!companyName.trim()) return;
     setResolving(true);
     try {
+      if (session?.user?.id === 'local-dev-user-id') {
+        const inferred = inferLocalCareerUrl(companyName.trim());
+        setCareerUrl(inferred);
+        toast({ title: 'Found it (Demo Mode)', description: inferred });
+        return;
+      }
       const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: companyName.trim() } });
       if (error) throw new Error(await getFunctionErrorMessage(error, response));
       if (data?.resolved && data.careerPageUrl) {
@@ -270,13 +324,17 @@ export default function CompanyWatchlist() {
       try {
         let careerPageUrl = row.hintUrl;
         if (!careerPageUrl) {
-          const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
-          if (error || !data?.resolved || !data.careerPageUrl) {
-            const detail = data?.reason || (error ? await getFunctionErrorMessage(error, response) : 'Could not resolve career page');
-            setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail } : r)));
-            continue;
+          if (session?.user?.id === 'local-dev-user-id') {
+            careerPageUrl = inferLocalCareerUrl(row.name);
+          } else {
+            const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
+            if (error || !data?.resolved || !data.careerPageUrl) {
+              const detail = data?.reason || (error ? await getFunctionErrorMessage(error, response) : 'Could not resolve career page');
+              setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail } : r)));
+              continue;
+            }
+            careerPageUrl = data.careerPageUrl;
           }
-          careerPageUrl = data.careerPageUrl;
         }
         await addTrackedCompany(row.name, careerPageUrl);
         setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'added', detail: careerPageUrl } : r)));
@@ -290,6 +348,42 @@ export default function CompanyWatchlist() {
     }
   };
 
+  const handleAddStarterPack = async (packId: string) => {
+    const pack = STARTER_PACKS.find((p) => p.id === packId);
+    if (!pack) return;
+    if (!hasPreferences) {
+      setPreferencesOpen(true);
+      toast({ title: 'Set your job preferences first', description: 'We need your target roles before adding starter companies.' });
+      return;
+    }
+    const existingNames = new Set(trackedCompanies.map((c) => c.company_name.toLowerCase()));
+    const toAdd = pack.companies.filter((c) => !existingNames.has(c.name.toLowerCase()));
+    if (toAdd.length === 0) {
+      toast({ title: 'Already tracked', description: `All companies in ${pack.title} are already in your watchlist.` });
+      return;
+    }
+    const available = companyCap - trackedCompanies.length;
+    if (available <= 0) {
+      setShowPricing(true);
+      toast({ title: `You've hit your ${companyCap}-company limit`, variant: 'destructive' });
+      return;
+    }
+    const slice = toAdd.slice(0, available);
+    setAddingPackId(packId);
+    let addedCount = 0;
+    try {
+      for (const c of slice) {
+        await addTrackedCompany(c.name, c.url);
+        addedCount++;
+      }
+      toast({ title: `Added ${addedCount} companies from ${pack.title}` });
+    } catch (err: any) {
+      toast({ title: 'Could not add starter pack', description: err?.message || 'Sign in with Google to save tracked companies.', variant: 'destructive' });
+    } finally {
+      setAddingPackId(null);
+    }
+  };
+
   const handleTailorAndApply = async (job: (typeof discoveredJobs)[number], companyName: string) => {
     if (resumes.length === 0) {
       toast({ title: 'No resumes yet', description: 'Upload a resume first from your Resume Library.', variant: 'destructive' });
@@ -297,6 +391,26 @@ export default function CompanyWatchlist() {
     }
     setTailoringJobId(job.id);
     try {
+      if (session?.user?.id === 'local-dev-user-id') {
+        const localParsed = parseJobLocally(job.raw_text || `${job.title} at ${companyName}\n${job.url}`);
+        const parsedJob: JobDescription = {
+          ...localParsed,
+          title: job.title,
+          company: companyName,
+          location: localParsed.location,
+          url: job.url,
+        };
+        setCurrentJob(parsedJob);
+        runMatching(parsedJob);
+        await addApplication({
+          discoveredJobId: job.id,
+          companyName,
+          jobTitle: parsedJob.title,
+          jobUrl: job.url,
+        });
+        setView('matching');
+        return;
+      }
       const { data, error } = await supabase.functions.invoke('extract-job', { body: { url: job.url } });
       if (error) throw error;
       const parsedJob: JobDescription = {
@@ -321,7 +435,8 @@ export default function CompanyWatchlist() {
       setView('matching');
     } catch (err) {
       console.error('Tailor from discovered job failed, using fallback:', err);
-      const parsedJob: JobDescription = { ...mockJobDescription, id: `job-${Date.now()}`, title: job.title, company: companyName, url: job.url };
+      const localParsed = parseJobLocally(`${job.title} at ${companyName}\n${job.url}`);
+      const parsedJob: JobDescription = { ...mockJobDescription, ...localParsed, id: `job-${Date.now()}`, title: job.title, company: companyName, url: job.url };
       setCurrentJob(parsedJob);
       runMatching(parsedJob);
       await addApplication({ discoveredJobId: job.id, companyName, jobTitle: job.title, jobUrl: job.url });
@@ -452,6 +567,43 @@ export default function CompanyWatchlist() {
 
       <JobPreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
       <PricingDialog open={showPricing} onOpenChange={setShowPricing} onSuccess={refetchSub} />
+
+      {/* Curated Starter Packs (Solves Cold-Start Discovery) */}
+      <Card className="p-6 space-y-4 border-border">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-base font-semibold text-foreground flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#7569DE]" /> Curated Company Starter Packs
+            </h3>
+            <p className="text-xs text-muted-foreground">Jump-start your watchlist in one click with verified career portals.</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {STARTER_PACKS.map((pack) => (
+            <div key={pack.id} className="rounded-xl border border-border bg-muted/25 p-4 flex flex-col justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-foreground">{pack.title}</p>
+                <p className="text-xs text-muted-foreground">{pack.subtitle}</p>
+                <div className="mt-2.5 flex flex-wrap gap-1">
+                  {pack.companies.map((c) => (
+                    <Badge key={c.name} variant="secondary" className="text-[10px]">{c.name}</Badge>
+                  ))}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full h-8 text-xs gap-1.5"
+                disabled={addingPackId === pack.id}
+                onClick={() => handleAddStarterPack(pack.id)}
+              >
+                {addingPackId === pack.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                Add {pack.companies.length} Companies
+              </Button>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       {trackedCompaniesLoading ? (
         <div className="flex items-center justify-center py-16">

@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
-import { CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
+import { summarizeAuthenticity } from '@/lib/authenticityAudit';
 
 function ScoreGauge({ score }: { score: number }) {
   const r = 70;
@@ -50,10 +51,11 @@ function AtsIndicator({ label, status }: { label: string; status: 'pass' | 'warn
 }
 
 export default function ScorePanel() {
-  const { currentScore, matchResults, selectedResumeId, currentJob, suggestions } = useApp();
+  const { currentScore, matchResults, selectedResumeId, currentJob, suggestions, tailoringIntensity } = useApp();
   const match = matchResults.find((m) => m.resumeId === selectedResumeId);
   const accepted = suggestions.filter((s) => s.status === 'accepted').length;
   const total = suggestions.length;
+  const authSummary = summarizeAuthenticity(suggestions, currentJob);
 
   return (
     <div className="space-y-6 rounded-xl border bg-card p-6">
@@ -98,6 +100,57 @@ export default function ScorePanel() {
         <AtsIndicator label="Keyword Density" status={currentScore >= 60 ? 'pass' : 'warn'} />
         <AtsIndicator label="Section Headers" status="pass" />
         <AtsIndicator label="Resume Length" status={accepted > total / 2 ? 'pass' : 'warn'} />
+      </div>
+
+      <div className="space-y-2 border-t pt-4">
+        <div className="flex items-center justify-between">
+          <h4 className="font-semibold text-foreground flex items-center gap-1.5 text-sm">
+            <ShieldCheck className="h-4 w-4 text-[#7569DE]" /> Human Voice & Authenticity
+          </h4>
+          <Badge variant="outline" className="text-[10px] capitalize">{tailoringIntensity}</Badge>
+        </div>
+        <div className="space-y-1.5 text-xs">
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">Human Voice Score</span>
+            <span className="font-semibold text-foreground">{authSummary.humanVoiceScore}%</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">Factual Retention</span>
+            <span className="font-semibold text-foreground">{authSummary.averageScore}%</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">AI-Trace Tells</span>
+            {authSummary.aiTraceCount > 0 ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-[#FFA046]">
+                <AlertTriangle className="h-3 w-3" /> {authSummary.aiTraceCount} flagged
+              </span>
+            ) : (
+              <span className="font-semibold text-[#9ECB45]">Clean (0 tells)</span>
+            )}
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">Bullet Cadence</span>
+            {authSummary.cadenceUniformityWarning ? (
+              <span className="font-semibold text-[#FFA046]">Uniform rhythm</span>
+            ) : (
+              <span className="font-semibold text-[#9ECB45]">Natural mix</span>
+            )}
+          </div>
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">JD Keywords Added</span>
+            <span className="font-semibold text-[#7569DE]">+{authSummary.keywordsGainedCount}</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground">New Metric Flags</span>
+            {authSummary.metricsFlagCount > 0 ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-[#FFA046]">
+                <AlertTriangle className="h-3 w-3" /> {authSummary.metricsFlagCount} to verify
+              </span>
+            ) : (
+              <span className="font-semibold text-[#9ECB45]">None</span>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

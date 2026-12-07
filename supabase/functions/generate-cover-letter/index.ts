@@ -71,8 +71,9 @@ CRITICAL FORMATTING RULES:
 - For the company address, if not known, simply write "${job.company}" and "${job.location}" — do NOT write "[Company Address, if known, otherwise Omit]" or any bracketed placeholder.
 - Address the letter to "${job.company} Hiring Team" — do NOT use "[Hiring Manager]" or any placeholder.
 - Do NOT include ANY text in square brackets like [Your Name], [Date], [Company Address], etc.
+- HUMAN-VOICE STYLE GUARD: Write in crisp, direct, grounded prose like an experienced practitioner writing personally. NEVER use AI cover letter clichés ("I am thrilled/excited to apply", "express strong interest", "proven track record", "leverage my expertise", "dynamic fast-paced environment", "cutting-edge", "compelling fit"). Vary sentence lengths naturally and avoid double spaces or punctuation errors.
 
-Write a professional cover letter (3-4 paragraphs). Be specific about how the candidate's experience matches the job requirements. Return ONLY the cover letter text, no extra commentary.`;
+Write a crisp, grounded cover letter (3 concise paragraphs). Connect specific projects and verified skills cleanly to the role. Return ONLY the cover letter text, no extra commentary.`;
 
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");

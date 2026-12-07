@@ -14,9 +14,19 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['Starcube', 'Bricolage Grotesque', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
       },
       colors: {
+        studio: {
+          violet: "#7569DE",
+          coral: "#FE6845",
+          orange: "#FFA046",
+          lime: "#9ECB45",
+          blue: "#3B82F6",
+          cream: "#FAF7F2",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

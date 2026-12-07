@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -21,9 +20,6 @@ import {
   Sparkles,
   LogOut,
   Layers,
-  Lock,
-  KeyRound,
-  Send,
 } from 'lucide-react';
 import { AppView } from '@/types/resume';
 
@@ -35,21 +31,10 @@ export default function SidebarNavigation() {
 
   const [showPricing, setShowPricing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [isDevUnlocked, setIsDevUnlocked] = useState(false);
-  const [devModalOpen, setDevModalOpen] = useState(false);
-  const [passcode, setPasscode] = useState('');
-  const [passcodeError, setPasscodeError] = useState('');
-  const [targetDevView, setTargetDevView] = useState<AppView | null>(null);
 
   const candidateName = candidateProfile.full_name || session?.user?.user_metadata?.full_name || (session?.user?.email ? session.user.email.split('@')[0] : 'Candidate Profile');
   const candidateEmail = candidateProfile.email || session?.user?.email || '';
   const avatarUrl = candidateProfile.avatar_url || '';
-
-  // Clean up any persistent unlock keys so entry ALWAYS requires passcode
-  useEffect(() => {
-    localStorage.removeItem('pipeline_dev_unlocked');
-    sessionStorage.removeItem('pipeline_dev_unlocked');
-  }, []);
 
   useEffect(() => {
     // Check Admin status
@@ -68,41 +53,7 @@ export default function SidebarNavigation() {
   }, [session?.user?.id]);
 
   const handleNavClick = (viewId: AppView) => {
-    if (viewId === 'pipeline-progress') {
-      if (!isDevUnlocked) {
-        setTargetDevView(viewId);
-        setDevModalOpen(true);
-        return;
-      }
-    } else {
-      // Instantly re-lock when navigating away to any other tab
-      setIsDevUnlocked(false);
-    }
     setView(viewId);
-  };
-
-  const handleUnlockDev = () => {
-    const validPasscodes = ['522601'];
-    if (validPasscodes.includes(passcode.trim())) {
-      setIsDevUnlocked(true);
-      toast({
-        title: 'Developer Mode Unlocked! 🔓',
-        description: 'Access granted for this session. Passcode will be required on re-entry.',
-      });
-      setDevModalOpen(false);
-      setPasscode('');
-      setPasscodeError('');
-      if (targetDevView) setView(targetDevView);
-    } else {
-      setPasscodeError('Invalid passcode. Please enter the correct passcode.');
-    }
-  };
-
-  const handleRequestPasscode = () => {
-    toast({
-      title: 'Passcode Request Submitted! 📩',
-      description: 'Your request for developer mode testing access has been sent to the admin team.',
-    });
   };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -128,8 +79,8 @@ export default function SidebarNavigation() {
   };
 
   const navItems: Array<{ id: AppView; label: string; icon: any; badge?: string | number }> = [
-    { id: 'dashboard', label: 'Resume Library', icon: FileText },
-    { id: 'pipeline-progress', label: 'Pipeline Progress', icon: Layers, badge: 'DEV MODE' },
+    { id: 'dashboard', label: 'Command Center', icon: FileText },
+    { id: 'pipeline-progress', label: 'Batch Studio', icon: Layers, badge: 'BATCH' },
     { id: 'candidate-profile', label: 'Candidate Profile', icon: User },
     { id: 'watchlist', label: 'Company Watchlist', icon: Building2 },
     { id: 'pipeline', label: 'Application Pipeline', icon: Kanban },
@@ -221,22 +172,22 @@ export default function SidebarNavigation() {
 
       {/* Upgrade Premium Box at Bottom */}
       <div className="space-y-3 pt-4 border-t border-border">
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/15 via-purple-500/10 to-primary/15 border border-amber-500/30 text-center space-y-2 relative overflow-hidden">
+        <div className="p-4 rounded-2xl bg-[#7569DE]/10 border border-[#7569DE]/25 text-center space-y-2 relative overflow-hidden">
           <div className="flex justify-center">
-            <div className="h-9 w-9 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <div className="h-9 w-9 rounded-full bg-[#FFA046]/20 text-[#b55e0d] dark:text-[#FFA046] flex items-center justify-center">
               <Crown className="h-5 w-5" />
             </div>
           </div>
-          <h4 className="font-bold text-sm text-foreground">
-            {isPremium ? 'Pro Subscription' : 'Upgrade Premium'}
+          <h4 className="font-display font-bold text-sm text-foreground">
+            {isPremium ? 'Pro Subscription' : 'Upgrade Credits'}
           </h4>
           <p className="text-xs text-muted-foreground">
-            {isPremium ? 'Unlimited resume tailoring unlocked!' : 'Elevate your reach with unlimited resumes & AI matching.'}
+            {isPremium ? 'Unlimited resume tailoring unlocked!' : 'Get one-time credit packs & 100 tracked companies.'}
           </p>
           <Button
             size="sm"
             onClick={() => setShowPricing(true)}
-            className="w-full bg-gradient-to-r from-amber-500 to-primary hover:from-amber-600 hover:to-primary/90 text-white shadow-md text-xs font-semibold gap-1.5 mt-1"
+            className="w-full bg-[#7569DE] hover:bg-[#6558d3] text-white text-xs font-semibold gap-1.5 mt-1 rounded-full"
           >
             <Sparkles className="h-3.5 w-3.5" />
             {isPremium ? 'Manage Plan' : 'Upgrade Now'}
@@ -256,64 +207,6 @@ export default function SidebarNavigation() {
       </div>
 
       <PricingDialog open={showPricing} onOpenChange={setShowPricing} onSuccess={refetchSub} />
-
-      {/* Developer Mode Passcode Modal */}
-      <Dialog open={devModalOpen} onOpenChange={setDevModalOpen}>
-        <DialogContent className="max-w-md p-6">
-          <DialogHeader className="space-y-2 text-center sm:text-left">
-            <div className="h-12 w-12 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center mb-1 mx-auto sm:mx-0 border border-amber-500/30">
-              <Lock className="h-6 w-6" />
-            </div>
-            <DialogTitle className="text-lg font-bold flex items-center gap-2">
-              Pipeline Progress (Developer Mode)
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
-              This batch pipeline feature is currently in Developer Mode for internal admin testing. Enter the testing passcode to unlock, or submit a request for access.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 pt-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <KeyRound className="h-3.5 w-3.5 text-primary" /> Enter Developer Passcode
-              </label>
-              <Input
-                type="password"
-                placeholder="Enter developer passcode"
-                value={passcode}
-                onChange={(e) => {
-                  setPasscode(e.target.value);
-                  setPasscodeError('');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleUnlockDev();
-                }}
-                className="h-10 text-sm"
-              />
-              {passcodeError && <p className="text-xs font-medium text-destructive mt-1">{passcodeError}</p>}
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2 pt-2">
-              <Button
-                type="button"
-                onClick={handleUnlockDev}
-                className="flex-1 font-bold text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                <Lock className="h-3.5 w-3.5" /> Unlock Developer Access
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleRequestPasscode}
-                className="text-xs font-semibold gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
-              >
-                <Send className="h-3.5 w-3.5" /> Request Passcode
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </aside>
   );
 }

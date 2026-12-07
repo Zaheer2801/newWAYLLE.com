@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Waylle Assisted Apply",
+  "version": "1.1.0",
+  "description": "One-click ATS autofill for Greenhouse, Lever, Ashby, Workday, and career portals synced directly from Waylle.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Waylle Assisted Apply",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://waylle.com/*",
+        "https://*.waylle.com/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": ["waylle-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

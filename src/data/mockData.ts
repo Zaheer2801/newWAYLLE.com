@@ -156,9 +156,39 @@ Requirements:
 Skills: React, TypeScript, Node.js, AWS, Docker, PostgreSQL, GraphQL`,
 };
 
+const SKILL_SYNONYM_GROUPS: string[][] = [
+  ['sql', 'postgresql', 'postgres', 'mysql', 'sqlite'],
+  ['kubernetes', 'k8s'],
+  ['ci/cd', 'github actions', 'gitlab ci', 'jenkins', 'circleci'],
+  ['javascript', 'js'],
+  ['typescript', 'ts'],
+  ['react', 'react.js', 'reactjs'],
+  ['next.js', 'nextjs'],
+  ['node.js', 'nodejs', 'node'],
+  ['aws', 'amazon web services'],
+  ['rest', 'restful', 'rest api', 'rest apis'],
+  ['machine learning', 'ml'],
+  ['ai', 'llm', 'llms', 'large language models'],
+];
+
+function skillMatchesText(resumeText: string, rawSkill: string, normalize: (t: string) => string): boolean {
+  const normSkill = normalize(rawSkill);
+  if (!normSkill) return false;
+  if (resumeText.includes(normSkill)) return true;
+
+  const group = SKILL_SYNONYM_GROUPS.find((g) => g.some((alias) => normalize(alias) === normSkill));
+  if (group) {
+    return group.some((alias) => {
+      const escaped = normalize(alias).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(resumeText);
+    });
+  }
+  return false;
+}
+
 export function calculateMatches(resumes: Resume[], job: JobDescription): MatchResult[] {
-  // Normalize text for matching - handles multi-word skills and case
-  const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s\/\-\+\.#]/g, '');
+  // Normalize text for matching - handles multi-word skills, synonyms, and case
+  const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s/+.#-]/g, '').trim();
 
   return resumes
     .map((resume) => {
@@ -170,9 +200,9 @@ export function calculateMatches(resumes: Resume[], job: JobDescription): MatchR
         ...resume.content.education.map((e) => `${e.degree} ${e.university}`),
       ].join(' '));
 
-      // Skills matching - case insensitive, handles multi-word skills
-      const matchedSkills = job.skills.filter((s) => resumeText.includes(normalize(s)));
-      const missingSkills = job.skills.filter((s) => !resumeText.includes(normalize(s)));
+      // Skills matching - case insensitive + synonym/evidence aware
+      const matchedSkills = job.skills.filter((s) => skillMatchesText(resumeText, s, normalize));
+      const missingSkills = job.skills.filter((s) => !skillMatchesText(resumeText, s, normalize));
       const skillsMatch = job.skills.length > 0 ? Math.round((matchedSkills.length / job.skills.length) * 100) : 0;
 
       // Experience match - compare job title words against resume titles dynamically

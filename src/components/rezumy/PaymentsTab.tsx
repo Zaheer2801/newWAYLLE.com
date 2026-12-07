@@ -248,7 +248,7 @@ export default function PaymentsTab({ users }: PaymentsTabProps) {
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Payment History');
-    XLSX.writeFile(wb, `ProudCV_Payments_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Waylle_Payments_${new Date().toISOString().split('T')[0]}.xlsx`);
 
     toast({ title: 'Payments Report Exported!', description: `Exported ${combinedPayments.length} transactions.` });
   };

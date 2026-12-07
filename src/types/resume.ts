@@ -99,6 +99,7 @@ export interface TailoredResumeRecord {
 export type AppView = 'home' | 'dashboard' | 'resume-review' | 'job-intake' | 'matching' | 'editor' | 'preview' | 'history' | 'pricing' | 'admin' | 'watchlist' | 'pipeline' | 'candidate-profile' | 'pipeline-progress';
 
 export type TemplateStyle = 'ats-standard' | 'modern-tech' | 'executive-classic' | 'minimalist';
+export type TailoringIntensity = 'surgical' | 'honest' | 'balanced' | 'aggressive';
 
 export interface BatchJobItem {
   id: string;

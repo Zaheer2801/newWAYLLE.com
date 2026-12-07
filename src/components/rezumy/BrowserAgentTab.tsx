@@ -60,7 +60,7 @@ export default function BrowserAgentTab() {
 
         <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-700">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Admin-only tool for evaluating whether this fits ProudCV. It can click and submit real pages — give it specific, low-risk tasks while testing.
+          Admin-only tool for evaluating whether this fits Waylle. It can click and submit real pages — give it specific, low-risk tasks while testing.
         </div>
 
         <div className="space-y-2">

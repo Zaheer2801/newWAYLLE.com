@@ -199,7 +199,7 @@ export default function CandidateOnboardingModal({
     localStorage.setItem(`candidate_onboarding_completed_${userId}`, 'true');
     saveProfileData();
     toast({
-      title: 'Welcome to ProudCV! 🚀',
+      title: 'Welcome to Waylle!',
       description: 'Your profile and preferences have been saved. Ready to tailor resumes.',
     });
     onOpenChange(false);

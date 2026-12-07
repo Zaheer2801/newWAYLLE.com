@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, X, Undo, CheckCheck, RotateCcw, Eye, FileText, Pencil, Download, Plus, Minus, Briefcase, GraduationCap, Wrench, Award, Layers } from 'lucide-react';
+import { Check, X, Undo, CheckCheck, RotateCcw, Eye, FileText, Pencil, Download, Plus, Minus, Briefcase, GraduationCap, Wrench, Award, Layers, ShieldCheck, AlertTriangle, Sparkles, SpellCheck2, ArrowUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,11 +8,23 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { Suggestion, ResumeContent, Experience, Education, SkillCategory, CustomSection } from '@/types/resume';
+import { useToast } from '@/hooks/use-toast';
+import { Suggestion, ResumeContent, Experience, Education, SkillCategory, CustomSection, JobDescription, TailoringIntensity } from '@/types/resume';
+import { auditSuggestion } from '@/lib/authenticityAudit';
+import { proofreadResume, reorderForJob } from '@/lib/humanProofreader';
 import ScorePanel from './ScorePanel';
+import TailoringStepper from './TailoringStepper';
 
-function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
+const INTENSITY_MODES: Array<{ id: TailoringIntensity; label: string; desc: string }> = [
+  { id: 'surgical', label: 'Human Surgical', desc: '0 AI rewrite — proofread + evidenced JD keyword bridges only' },
+  { id: 'honest', label: 'Strict Honest', desc: 'Zero new claims or numbers' },
+  { id: 'balanced', label: 'Balanced ATS', desc: 'Natural JD keyword fit' },
+  { id: 'aggressive', label: 'Aggressive Boost', desc: 'Maximum keyword density' },
+];
+
+function SuggestionLine({ suggestion, job, onAccept, onReject, onUndo, onEdit }: {
   suggestion: Suggestion;
+  job?: JobDescription | null;
   onAccept: () => void;
   onReject: () => void;
   onUndo: () => void;
@@ -23,6 +35,7 @@ function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
   const isRejected = suggestion.status === 'rejected';
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(suggestion.suggestedText);
+  const audit = auditSuggestion(suggestion.originalText, suggestion.suggestedText, job);
 
   return (
     <motion.div
@@ -61,6 +74,35 @@ function SuggestionLine({ suggestion, onAccept, onReject, onUndo, onEdit }: {
               {isAccepted ? '' : '→ '}{suggestion.suggestedText}
             </p>
           )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {audit.riskLevel === 'verified' ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#9ECB45]/15 px-2 py-0.5 text-[10px] font-semibold text-[#5d801c] dark:text-[#9ECB45]">
+                <ShieldCheck className="h-3 w-3" /> Verified Factual ({audit.authenticityScore}%)
+              </span>
+            ) : audit.riskLevel === 'check-metrics' ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFA046]/15 px-2 py-0.5 text-[10px] font-semibold text-[#b55e0d] dark:text-[#FFA046]">
+                <AlertTriangle className="h-3 w-3" /> Verify added metrics: {audit.addedMetrics.join(', ')}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#7569DE]/15 px-2 py-0.5 text-[10px] font-semibold text-[#7569DE]">
+                Heavy Rewrite ({audit.authenticityScore}% overlap)
+              </span>
+            )}
+            {audit.gainedKeywords.slice(0, 3).map((kw) => (
+              <span key={kw} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                +{kw}
+              </span>
+            ))}
+            {audit.aiCliches.length === 0 && audit.aiSyntaxFlags.length === 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                Human Voice Clean
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                AI Tell: {audit.aiCliches[0] || audit.aiSyntaxFlags[0]}
+              </span>
+            )}
+          </div>
           <div className="mt-2 flex gap-2">
             {isPending && (
               <>
@@ -110,9 +152,20 @@ function AddRemoveBtn({ onAdd, onRemove, showRemove = true, label = 'item' }: { 
 }
 
 export default function ResumeEditor() {
-  const { getSelectedResume, selectedResumeId, updateResumeContent, suggestions, acceptSuggestion, rejectSuggestion, editSuggestion, acceptAll, resetSuggestions, setView, isAiLoading } = useApp();
+  const { getSelectedResume, selectedResumeId, updateResumeContent, suggestions, acceptSuggestion, rejectSuggestion, editSuggestion, acceptAll, resetSuggestions, setView, isAiLoading, currentJob, tailoringIntensity, setTailoringIntensity, generateOptimizations } = useApp();
+  const { toast } = useToast();
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const resume = getSelectedResume();
+
+  const handleModeRegenerate = async (mode: TailoringIntensity) => {
+    setTailoringIntensity(mode);
+    const res = await generateOptimizations(undefined, mode);
+    if (!res.ok) {
+      toast({ title: 'Could not regenerate', description: res.error || 'Try again.', variant: 'destructive' });
+    } else {
+      toast({ title: `Regenerated in ${INTENSITY_MODES.find((m) => m.id === mode)?.label} mode` });
+    }
+  };
 
   if (!resume) {
     return (
@@ -201,17 +254,57 @@ export default function ResumeEditor() {
     updateContent({ ...content, customSections: sections });
   };
 
+  const handleProofreadResume = () => {
+    const { cleaned, fixCount, fixSummary } = proofreadResume(content);
+    if (fixCount === 0) {
+      toast({
+        title: 'Already spotless!',
+        description: 'Zero spacing, punctuation, capitalization, or typo issues detected.',
+      });
+      return;
+    }
+    updateContent(cleaned);
+    toast({
+      title: `Proofread complete (${fixCount} deterministic fixes)`,
+      description: fixSummary.slice(0, 3).join(' • '),
+    });
+  };
+
+  const handlePrioritizeForJob = () => {
+    if (!currentJob) {
+      toast({ title: 'No job selected', description: 'Select a target job first to reorder bullets by relevance.' });
+      return;
+    }
+    const { reordered, reorderedCount } = reorderForJob(content, currentJob);
+    if (reorderedCount === 0) {
+      toast({ title: 'Already prioritized', description: 'Your most relevant bullets and skills are already ranked first.' });
+      return;
+    }
+    updateContent(reordered);
+    toast({
+      title: `Prioritized ${reorderedCount} section${reorderedCount > 1 ? 's' : ''} for ${currentJob.title}`,
+      description: 'Top JD-matching bullets and skills moved to the top without changing your wording.',
+    });
+  };
+
   const summarySuggestion = suggestions.find((s) => s.section === 'summary');
   const experienceSuggestions = suggestions.filter((s) => s.section === 'experience');
 
   return (
     <div className="mx-auto max-w-7xl p-4 md:p-8">
+      <TailoringStepper current="editor" />
       <div className="flex flex-col gap-6 lg:flex-row">
         {/* Editor - Left */}
         <div className="flex-1 space-y-6 lg:max-w-[65%]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-bold text-foreground">Optimize Resume</h2>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={handleProofreadResume} className="gap-1.5 text-xs">
+                <SpellCheck2 className="h-3.5 w-3.5 text-[#9ECB45]" /> Proofread (0 AI)
+              </Button>
+              <Button variant="outline" size="sm" onClick={handlePrioritizeForJob} className="gap-1.5 text-xs">
+                <ArrowUpDown className="h-3.5 w-3.5 text-[#7569DE]" /> Prioritize for Job
+              </Button>
               <Button variant="outline" size="sm" onClick={acceptAll} className="gap-1">
                 <CheckCheck className="h-4 w-4" /> Accept All
               </Button>
@@ -226,6 +319,34 @@ export default function ResumeEditor() {
               </Button>
             </div>
           </div>
+
+          {/* Tailoring Intensity Mode Bar */}
+          <Card className="p-4 border-[#7569DE]/25 bg-card">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#7569DE] flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5" /> Tailoring Intensity Mode
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {INTENSITY_MODES.find((m) => m.id === tailoringIntensity)?.desc}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {INTENSITY_MODES.map((mode) => (
+                  <Button
+                    key={mode.id}
+                    type="button"
+                    size="sm"
+                    variant={tailoringIntensity === mode.id ? 'default' : 'outline'}
+                    onClick={() => handleModeRegenerate(mode.id)}
+                    className="h-8 text-xs font-semibold"
+                  >
+                    {mode.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </Card>
 
           {/* Professional Summary */}
           <Card className="p-5">
@@ -243,6 +364,7 @@ export default function ResumeEditor() {
               <div className="mt-3">
                 <SuggestionLine
                   suggestion={summarySuggestion}
+                  job={currentJob}
                   onAccept={() => acceptSuggestion(summarySuggestion.id)}
                   onReject={() => rejectSuggestion(summarySuggestion.id)}
                   onUndo={() => resetSuggestions()}
@@ -283,6 +405,7 @@ export default function ResumeEditor() {
                             <div className="flex-1">
                               <SuggestionLine
                                 suggestion={sug}
+                                job={currentJob}
                                 onAccept={() => acceptSuggestion(sug.id)}
                                 onReject={() => rejectSuggestion(sug.id)}
                                 onUndo={() => resetSuggestions()}

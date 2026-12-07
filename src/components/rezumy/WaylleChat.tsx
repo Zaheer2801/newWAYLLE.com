@@ -32,7 +32,6 @@ const jokes = [
 ];
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/waylle-chat`;
-const JOKE_INTERVAL_MS = 5 * 60 * 1000;
 
 async function saveServiceRequest(message: string, session: any) {
   try {
@@ -53,12 +52,11 @@ export default function WaylleChat() {
   const { setView, session } = useApp();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { id: '0', role: 'bot', text: "Hi! I'm **Waylle** 🤖, your ProudCV buddy! Ask me anything – how to use the app, pricing, tips, or just chat!" },
+    { id: '0', role: 'bot', text: "Hi! I'm **Waylle**, your career workspace assistant! Ask me anything – how to use the app, pricing, tips, or just chat!" },
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const jokeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastJokeIndexRef = useRef(-1);
   const chatHistoryRef = useRef<ChatMsg[]>([]);
 
@@ -66,20 +64,17 @@ export default function WaylleChat() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
-  // Auto-send jokes every 5 minutes
-  useEffect(() => {
-    jokeTimerRef.current = setInterval(() => {
-      let idx: number;
-      do {
-        idx = Math.floor(Math.random() * jokes.length);
-      } while (idx === lastJokeIndexRef.current && jokes.length > 1);
-      lastJokeIndexRef.current = idx;
-      setMessages((prev) => [
-        ...prev,
-        { id: `joke-${Date.now()}`, role: 'bot', text: `😄 **Random joke time!**\n\n${jokes[idx]}` },
-      ]);
-    }, JOKE_INTERVAL_MS);
-    return () => { if (jokeTimerRef.current) clearInterval(jokeTimerRef.current); };
+  const sendLocalJoke = useCallback(() => {
+    let idx: number;
+    do {
+      idx = Math.floor(Math.random() * jokes.length);
+    } while (idx === lastJokeIndexRef.current && jokes.length > 1);
+    lastJokeIndexRef.current = idx;
+    setMessages((prev) => [
+      ...prev,
+      { id: `user-joke-${Date.now()}`, role: 'user', text: 'Tell me a resume joke' },
+      { id: `joke-${Date.now()}`, role: 'bot', text: jokes[idx] },
+    ]);
   }, []);
 
   const processAIResponse = useCallback((fullText: string, userText: string) => {
@@ -229,7 +224,7 @@ export default function WaylleChat() {
             exit={{ scale: 0 }}
             onClick={() => setOpen(true)}
             aria-label="Open Waylle chat assistant"
-            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-xl shadow-emerald-500/30 flex items-center justify-center hover:scale-110 active:scale-95 transition-transform"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-[#7569DE] text-white shadow-lg flex items-center justify-center hover:bg-[#6558d3] active:scale-95 transition-all"
           >
             <MessageCircle className="h-6 w-6" />
           </motion.button>
@@ -246,11 +241,11 @@ export default function WaylleChat() {
             className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[380px] max-h-[70vh] sm:max-h-[520px] rounded-2xl border border-border bg-card shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-gradient-to-r from-emerald-500/10 to-teal-500/10">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/60">
               <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-emerald-500" />
-                <span className="font-semibold text-foreground">Waylle</span>
-                <span className="text-[10px] bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded-full">AI</span>
+                <Bot className="h-5 w-5 text-[#7569DE]" />
+                <span className="font-display font-semibold text-foreground">Waylle</span>
+                <span className="text-[10px] bg-[#7569DE]/15 text-[#7569DE] px-1.5 py-0.5 rounded-full font-semibold">Helper</span>
               </div>
               <Button variant="ghost" size="icon" aria-label="Close chat" className="h-7 w-7" onClick={() => setOpen(false)}>
                 <X className="h-4 w-4" />
@@ -262,14 +257,14 @@ export default function WaylleChat() {
               {messages.map((msg) => (
                 <div key={msg.id} className={cn('flex gap-2', msg.role === 'user' ? 'justify-end' : 'justify-start')}>
                   {msg.role === 'bot' && (
-                    <div className="h-6 w-6 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0 mt-0.5">
-                      <Bot className="h-3.5 w-3.5 text-emerald-500" />
+                    <div className="h-6 w-6 rounded-full bg-[#7569DE]/15 flex items-center justify-center shrink-0 mt-0.5">
+                      <Bot className="h-3.5 w-3.5 text-[#7569DE]" />
                     </div>
                   )}
                   <div className={cn(
                     'rounded-xl px-3 py-2 text-sm max-w-[80%] whitespace-pre-line',
                     msg.role === 'user'
-                      ? 'bg-emerald-500 text-white rounded-br-sm'
+                      ? 'bg-[#7569DE] text-white rounded-br-sm'
                       : 'bg-muted text-foreground rounded-bl-sm'
                   )}>
                     {msg.text.split(/(\*\*[^*]+\*\*)/).map((part, i) =>
@@ -287,8 +282,8 @@ export default function WaylleChat() {
               ))}
               {isTyping && messages[messages.length - 1]?.role !== 'bot' && (
                 <div className="flex gap-2 justify-start">
-                  <div className="h-6 w-6 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0 mt-0.5">
-                    <Bot className="h-3.5 w-3.5 text-emerald-500" />
+                  <div className="h-6 w-6 rounded-full bg-[#7569DE]/15 flex items-center justify-center shrink-0 mt-0.5">
+                    <Bot className="h-3.5 w-3.5 text-[#7569DE]" />
                   </div>
                   <div className="rounded-xl px-3 py-2 bg-muted rounded-bl-sm">
                     <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -296,6 +291,31 @@ export default function WaylleChat() {
                 </div>
               )}
             </div>
+
+            {/* Quick Prompts */}
+            {messages.length <= 2 && (
+              <div className="px-3 pb-2 flex flex-wrap gap-1.5">
+                {['How does Waylle work?', 'Show pricing', 'How to track companies?'].map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={isTyping}
+                    onClick={() => setInput(prompt)}
+                    className="text-[11px] rounded-full border border-border bg-muted/50 hover:bg-muted px-2.5 py-1 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={sendLocalJoke}
+                  className="text-[11px] rounded-full border border-border bg-muted/50 hover:bg-muted px-2.5 py-1 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Tell me a joke
+                </button>
+              </div>
+            )}
 
             {/* Input */}
             <div className="border-t border-border px-3 py-2 flex gap-2">
@@ -308,7 +328,7 @@ export default function WaylleChat() {
                 maxLength={500}
                 disabled={isTyping}
               />
-              <Button size="icon" aria-label="Send message" className="h-9 w-9 bg-emerald-500 hover:bg-emerald-400" onClick={send} disabled={!input.trim() || isTyping}>
+              <Button size="icon" aria-label="Send message" className="h-9 w-9 bg-[#7569DE] hover:bg-[#6558d3] text-white" onClick={send} disabled={!input.trim() || isTyping}>
                 <Send className="h-4 w-4" />
               </Button>
             </div>

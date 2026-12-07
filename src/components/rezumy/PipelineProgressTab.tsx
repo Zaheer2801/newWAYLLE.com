@@ -43,6 +43,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { getFunctionErrorMessage } from '@/lib/functionError';
+import { parseJobLocally } from '@/lib/localParsers';
+import { proofreadResume, reorderForJob } from '@/lib/humanProofreader';
+import { buildLocalSuggestions } from '@/lib/localTailorFallback';
+import { calculateMatches } from '@/data/mockData';
 import { evaluateEligibility } from '@/components/rezumy/JobEligibilityModal';
 import { createGmailDraft, getFullResumeContent } from '@/lib/gmailDraftService';
 import { initiateGoogleOAuth, getStoredGoogleAuth, disconnectGoogleAuth, GOOGLE_CLIENT_ID } from '@/lib/googleOAuth';
@@ -105,7 +109,7 @@ const DEMO_JOBS: JobDescription[] = [
 ];
 
 export default function PipelineProgressTab() {
-  const { resumes, setCurrentJob, setView, session, setPendingResume, fetchHistory, addApplication } = useApp();
+  const { resumes, setCurrentJob, setView, session, setPendingResume, fetchHistory, addApplication, tailoringIntensity } = useApp();
   const { toast } = useToast();
 
   const [intakeTab, setIntakeTab] = useState<'url' | 'text'>('url');
@@ -137,7 +141,7 @@ export default function PipelineProgressTab() {
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
   const [copiedCL, setCopiedCL] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
-  const [googleToken, setGoogleToken] = useState(() => localStorage.getItem('google_oauth_token') || 'REDACTED_GOOGLE_ACCESS_TOKEN');
+  const [googleToken, setGoogleToken] = useState(() => localStorage.getItem('google_oauth_token') || '');
   const [googleEmail, setGoogleEmail] = useState(() => localStorage.getItem('google_connected_email') || '');
 
   const handleConnectGoogle = async () => {
@@ -359,25 +363,30 @@ export default function PipelineProgressTab() {
       setItems((prev) => prev.map((item) => (item.id === targetItem.id ? { ...item, status: 'extracting' } : item)));
 
       try {
-        const { data, error, response } = await supabase.functions.invoke('extract-job', {
-          body: { url: targetItem.url },
-        });
+        let job: JobDescription;
+        if (session?.user?.id === 'local-dev-user-id') {
+          job = { ...parseJobLocally(targetItem.url), id: `job-${Date.now()}-${i}`, url: targetItem.url };
+        } else {
+          const { data, error, response } = await supabase.functions.invoke('extract-job', {
+            body: { url: targetItem.url },
+          });
 
-        if (error || data?.error) {
-          throw new Error(data?.error || (await getFunctionErrorMessage(error, response)) || 'Scrape blocked');
+          if (error || data?.error) {
+            throw new Error(data?.error || (await getFunctionErrorMessage(error, response)) || 'Scrape blocked');
+          }
+
+          job = {
+            id: `job-${Date.now()}-${i}`,
+            title: data.title || 'Extracted Role',
+            company: data.company || 'Company',
+            location: data.location || 'Remote',
+            requirements: data.requirements || [],
+            responsibilities: data.responsibilities || [],
+            skills: data.skills || [],
+            rawText: data.rawText || targetItem.url,
+            url: targetItem.url,
+          };
         }
-
-        const job: JobDescription = {
-          id: `job-${Date.now()}-${i}`,
-          title: data.title || 'Extracted Role',
-          company: data.company || 'Company',
-          location: data.location || 'Remote',
-          requirements: data.requirements || [],
-          responsibilities: data.responsibilities || [],
-          skills: data.skills || [],
-          rawText: data.rawText || targetItem.url,
-          url: targetItem.url,
-        };
 
         const eligibility = computeEligibility(job);
 
@@ -427,17 +436,22 @@ export default function PipelineProgressTab() {
     setQueueProgress(50);
 
     try {
-      const { data } = await supabase.functions.invoke('extract-job', { body: { text: directJobText } });
-      const job: JobDescription = {
-        id: `job-${Date.now()}`,
-        title: data?.title || 'Target Job Position',
-        company: data?.company || 'Target Company',
-        location: data?.location || 'Remote',
-        requirements: data?.requirements || [],
-        responsibilities: data?.responsibilities || [],
-        skills: data?.skills || [],
-        rawText: directJobText,
-      };
+      let job: JobDescription;
+      if (session?.user?.id === 'local-dev-user-id') {
+        job = { ...parseJobLocally(directJobText), id: `job-${Date.now()}`, rawText: directJobText };
+      } else {
+        const { data } = await supabase.functions.invoke('extract-job', { body: { text: directJobText } });
+        job = {
+          id: `job-${Date.now()}`,
+          title: data?.title || 'Target Job Position',
+          company: data?.company || 'Target Company',
+          location: data?.location || 'Remote',
+          requirements: data?.requirements || [],
+          responsibilities: data?.responsibilities || [],
+          skills: data?.skills || [],
+          rawText: directJobText,
+        };
+      }
 
       const newItem: BatchJobItem = {
         id: `batch-${Date.now()}`,
@@ -490,19 +504,28 @@ export default function PipelineProgressTab() {
     setPasteLoading(true);
     try {
       const targetItem = items.find((it) => it.id === pasteModalItemId);
-      const { data } = await supabase.functions.invoke('extract-job', { body: { text: manualText } });
-
-      const job: JobDescription = {
-        id: `job-${Date.now()}`,
-        title: data?.title || 'Parsed Position',
-        company: data?.company || 'Target Company',
-        location: data?.location || 'Remote',
-        requirements: data?.requirements || [],
-        responsibilities: data?.responsibilities || [],
-        skills: data?.skills || [],
-        rawText: manualText,
-        url: targetItem?.url,
-      };
+      let job: JobDescription;
+      if (session?.user?.id === 'local-dev-user-id') {
+        job = {
+          ...parseJobLocally(manualText),
+          id: `job-${Date.now()}`,
+          rawText: manualText,
+          url: targetItem?.url,
+        };
+      } else {
+        const { data } = await supabase.functions.invoke('extract-job', { body: { text: manualText } });
+        job = {
+          id: `job-${Date.now()}`,
+          title: data?.title || 'Parsed Position',
+          company: data?.company || 'Target Company',
+          location: data?.location || 'Remote',
+          requirements: data?.requirements || [],
+          responsibilities: data?.responsibilities || [],
+          skills: data?.skills || [],
+          rawText: manualText,
+          url: targetItem?.url,
+        };
+      }
 
       setItems((prev) =>
         prev.map((item) =>
@@ -631,21 +654,57 @@ export default function PipelineProgressTab() {
 
     setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, status: 'generating' } : item)));
 
+    const buildPolishedContent = (
+      base: ResumeContent,
+      job: JobDescription,
+      sugs: Array<{ section: string; experienceIndex?: number; bulletIndex?: number; suggestedText: string }>
+    ): { tailored: ResumeContent; score: number } => {
+      const updatedExp = base.experience.map((e) => ({ ...e, bullets: [...e.bullets] }));
+      let updatedSummary = base.summary;
+      for (const s of sugs) {
+        if (s.section === 'summary' && s.suggestedText?.trim()) {
+          updatedSummary = s.suggestedText;
+        } else if (
+          s.section === 'experience' &&
+          typeof s.experienceIndex === 'number' &&
+          typeof s.bulletIndex === 'number' &&
+          updatedExp[s.experienceIndex] &&
+          s.suggestedText?.trim()
+        ) {
+          updatedExp[s.experienceIndex].bullets[s.bulletIndex] = s.suggestedText;
+        }
+      }
+      const { cleaned } = proofreadResume({ ...base, summary: updatedSummary, experience: updatedExp });
+      const { reordered } = reorderForJob(cleaned, job);
+      const matchRes = calculateMatches(
+        [{ id: 'batch-eval', filename: 'batch', uploadDate: '', fileSize: '', lastModified: '', content: reordered }],
+        job
+      );
+      const score = matchRes[0]?.score ?? 0;
+      return { tailored: reordered, score };
+    };
+
     try {
       const masterResume = resumes.find((r) => r.id === selectedResumeId) || resumes[0];
       const masterContent: ResumeContent = getFullResumeContent(candidateProfile, targetItem.job, masterResume?.content);
 
-      const { data } = await supabase.functions.invoke('optimize-resume', {
-        body: {
-          jobDescription: targetItem.job.rawText,
-          currentResume: JSON.stringify(masterContent),
-          jobTitle: targetItem.job.title,
-          company: targetItem.job.company,
-        },
-      });
+      let rawSuggestions: Array<{ section: string; experienceIndex?: number; bulletIndex?: number; suggestedText: string }> = [];
+      if (session?.user?.id === 'local-dev-user-id') {
+        rawSuggestions = buildLocalSuggestions(masterContent, targetItem.job, tailoringIntensity);
+      } else {
+        const { data, error } = await supabase.functions.invoke('optimize-resume', {
+          body: {
+            resume: masterContent,
+            job: targetItem.job,
+            intensity: tailoringIntensity,
+          },
+        });
+        rawSuggestions = !error && Array.isArray(data?.suggestions) && data.suggestions.length > 0
+          ? data.suggestions
+          : buildLocalSuggestions(masterContent, targetItem.job, tailoringIntensity);
+      }
 
-      const tailoredContent = data?.optimizedResume || masterContent;
-      const score = data?.atsScore || Math.floor(Math.random() * 8) + 91; // 91-98%
+      const { tailored: tailoredContent, score } = buildPolishedContent(masterContent, targetItem.job, rawSuggestions);
 
       setItems((prev) =>
         prev.map((item) =>
@@ -667,9 +726,10 @@ export default function PipelineProgressTab() {
         description: `Generated customized resume (${score}% Match) for ${targetItem.job.title}`,
       });
     } catch (err: any) {
-      const fallbackScore = 94;
       const masterResume = resumes.find((r) => r.id === selectedResumeId) || resumes[0];
       const masterContent = getFullResumeContent(candidateProfile, targetItem.job, masterResume?.content);
+      const localSugs = buildLocalSuggestions(masterContent, targetItem.job, tailoringIntensity);
+      const { tailored: fallbackContent, score: fallbackScore } = buildPolishedContent(masterContent, targetItem.job, localSugs);
 
       setItems((prev) =>
         prev.map((item) =>
@@ -678,17 +738,17 @@ export default function PipelineProgressTab() {
                 ...item,
                 status: 'generated',
                 tailoredScore: fallbackScore,
-                tailoredResume: masterContent,
+                tailoredResume: fallbackContent,
               }
             : item
         )
       );
 
-      await saveToHistoryRecord(targetItem.job, fallbackScore, masterContent);
+      await saveToHistoryRecord(targetItem.job, fallbackScore, fallbackContent);
 
       toast({
         title: 'ATS Resume Tailored & Saved to History! ✨',
-        description: `Customized resume created for ${targetItem.job.title}`,
+        description: `Customized resume (${fallbackScore}% Match) created for ${targetItem.job.title}`,
       });
     }
   };
@@ -734,32 +794,29 @@ export default function PipelineProgressTab() {
 
   // Generate Cover Letter Text for Item
   const generateCoverLetterForItem = (item: BatchJobItem) => {
-    const candidateName = candidateProfile?.full_name || 'Zaheer Abbas Shaik';
-    const yearsExp = candidateProfile?.years_of_experience || 9;
+    const candidateName = candidateProfile?.full_name || 'Candidate';
+    const yearsExp = candidateProfile?.years_of_experience || 5;
     const jobTitle = item.job?.title || 'Target Role';
     const company = item.job?.company || 'Target Company';
-    const keySkills = item.job?.skills.slice(0, 4).join(', ') || 'SAP EWM, S/4HANA, Logistics, Integration';
+    const keySkills = item.job?.skills.slice(0, 4).join(', ') || 'product and engineering delivery';
 
-    const letter = `Dear Hiring Manager & Recruitment Team at ${company},
+    const letter = `Hi ${company} Team,
 
-I am writing to formally express my enthusiasm for the ${jobTitle} position at ${company}. With over ${yearsExp} years of hands-on experience in enterprise systems architecture, ${keySkills}, I am confident in my capability to drive high-impact results for your team.
+I'm applying for the ${jobTitle} role at ${company}. Across ${yearsExp}+ years working with ${keySkills}, most of my focus has been shipping reliable systems and practical workflows directly aligned with what your team needs.
 
-Throughout my career, I have specialized in executing complex end-to-end system rollouts, optimizing operational workflows, and collaborating with cross-functional leadership to achieve 99%+ uptime and efficiency. Your posting for ${jobTitle} perfectly aligns with my background in technical strategy and execution.
+I've attached my tailored resume for this opening and would be happy to share context on my recent projects. Thanks for reading.
 
-Thank you for your time and consideration. I welcome the opportunity to discuss how my qualifications match ${company}'s strategic goals.
-
-Sincerely,
+Best,
 ${candidateName}
-${candidateProfile?.phone || '+1 (555) 019-2834'} | ${candidateProfile?.email || 'zaheersap2801@gmail.com'}
-${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
+${[candidateProfile?.phone, candidateProfile?.email, candidateProfile?.linkedin_url].filter(Boolean).join(' | ')}`;
 
-    setCoverLetterText(letter);
+    setCoverLetterText(letter.trim());
   };
 
   // Launch Gmail Compose / Draft Launcher
   const handleLaunchGmail = async () => {
     if (!activePreviewItem || !activePreviewItem.job) return;
-    const candidateName = candidateProfile?.full_name || 'Zaheer Abbas Shaik';
+    const candidateName = candidateProfile?.full_name || 'Candidate';
     const jobTitle = activePreviewItem.job.title;
     const company = activePreviewItem.job.company;
 
@@ -1540,14 +1597,14 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
                   {/* Resume Header */}
                   <div className="text-center pb-3 border-b border-border space-y-1">
                     <h1 className="text-xl font-bold text-foreground tracking-wide">
-                      {activePreviewItem.tailoredResume?.name || candidateProfile?.full_name || 'Zaheer Abbas Shaik'}
+                      {activePreviewItem.tailoredResume?.name || candidateProfile?.full_name || 'Candidate'}
                     </h1>
                     <p className="text-[11px] text-muted-foreground">
                       {[
-                        activePreviewItem.tailoredResume?.location || candidateProfile?.current_location || 'Santa Clara, CA',
-                        activePreviewItem.tailoredResume?.email || candidateProfile?.email || 'zaheersap2801@gmail.com',
-                        activePreviewItem.tailoredResume?.phone || candidateProfile?.phone || '+1 (555) 019-2834',
-                        activePreviewItem.tailoredResume?.linkedin || candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik',
+                        activePreviewItem.tailoredResume?.location || candidateProfile?.current_location,
+                        activePreviewItem.tailoredResume?.email || candidateProfile?.email,
+                        activePreviewItem.tailoredResume?.phone || candidateProfile?.phone,
+                        activePreviewItem.tailoredResume?.linkedin || candidateProfile?.linkedin_url,
                       ].filter(Boolean).join(' • ')}
                     </p>
                   </div>
@@ -1730,7 +1787,7 @@ ${candidateProfile?.linkedin_url || 'linkedin.com/in/zaheer-shaik'}`;
                   </div>
 
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Connect your Google Account using your Client ID (<code className="text-foreground font-mono bg-background px-1 rounded">{GOOGLE_CLIENT_ID.slice(0, 16)}...</code>).
+                    Connect your Google Account using your Client ID (<code className="text-foreground font-mono bg-background px-1 rounded">{GOOGLE_CLIENT_ID ? `${GOOGLE_CLIENT_ID.slice(0, 16)}...` : 'Set VITE_GOOGLE_CLIENT_ID'}</code>).
                     Drafts will be saved directly into <strong className="text-foreground">mail.google.com/#drafts</strong> with the PDF resume <strong className="text-emerald-600 dark:text-emerald-400 font-bold">physically attached</strong>!
                   </p>
 

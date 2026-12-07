@@ -18,6 +18,19 @@ export function useSubscription(userId: string | undefined) {
     if (!userId) { setLoading(false); return; }
     setLoading(true);
 
+    if (userId === 'local-dev-user-id') {
+      try {
+        const raw = localStorage.getItem('local_tailored_resumes');
+        const list = raw ? JSON.parse(raw) : [];
+        setActualUsed(Array.isArray(list) ? list.length : 0);
+      } catch {
+        setActualUsed(0);
+      }
+      setSubscription({ id: 'local-free', plan: 'free', resume_limit: 5, resumes_used: 0, status: 'active' });
+      setLoading(false);
+      return;
+    }
+
     // Fetch subscription
     const { data } = await (supabase as any).from('subscriptions').select('*').eq('user_id', userId).single();
     setSubscription(data || null);
@@ -38,9 +51,9 @@ export function useSubscription(userId: string | undefined) {
   const canCreateResume = remaining > 0;
 
   const incrementUsage = useCallback(async () => {
-    if (!userId || !subscription) return;
+    if (!userId) return;
     await fetch();
-  }, [userId, subscription, fetch]);
+  }, [userId, fetch]);
 
   return { subscription, loading, isPremium, canCreateResume, remaining, incrementUsage, refetch: fetch };
 }

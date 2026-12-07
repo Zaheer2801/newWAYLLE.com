@@ -69,6 +69,7 @@ import CandidateProfileTab from '@/components/rezumy/CandidateProfileTab';
 import SidebarNavigation from '@/components/rezumy/SidebarNavigation';
 import PipelineProgressTab from '@/components/rezumy/PipelineProgressTab';
 import CandidateOnboardingModal from '@/components/rezumy/CandidateOnboardingModal';
+import { WaylleIntroAnimation } from '@/components/rezumy/WaylleLogo';
 
 const WaylleChat = lazy(() => import('@/components/rezumy/WaylleChat'));
 
@@ -81,6 +82,21 @@ const LoadingSpinner = () => (
 export default function Index() {
   const { view, session, sessionLoading } = useApp();
   const [onboardingOpen, setOnboardingOpen] = React.useState(false);
+  const [introOpen, setIntroOpen] = React.useState(() => {
+    if (typeof window === 'undefined') return false;
+    return !sessionStorage.getItem('waylle_intro_played');
+  });
+
+  const handleIntroComplete = React.useCallback(() => {
+    sessionStorage.setItem('waylle_intro_played', 'true');
+    setIntroOpen(false);
+  }, []);
+
+  React.useEffect(() => {
+    const replay = () => setIntroOpen(true);
+    window.addEventListener('waylle:replayIntro', replay);
+    return () => window.removeEventListener('waylle:replayIntro', replay);
+  }, []);
 
   React.useEffect(() => {
     if (session?.user?.id) {
@@ -104,6 +120,7 @@ export default function Index() {
   if (view === 'home') {
     return (
       <div className="flex min-h-screen flex-col bg-background">
+        <WaylleIntroAnimation open={introOpen} onComplete={handleIntroComplete} />
         <Header />
         <main className="flex-1">
           <LandingPage />
@@ -120,7 +137,7 @@ export default function Index() {
     return <Auth />;
   }
 
-  const isSidebarView = ['dashboard', 'pipeline-progress', 'candidate-profile', 'watchlist', 'pipeline', 'history', 'admin'].includes(view);
+  const isSidebarView = ['dashboard', 'pricing', 'pipeline-progress', 'candidate-profile', 'watchlist', 'pipeline', 'history', 'admin'].includes(view);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -133,7 +150,7 @@ export default function Index() {
                 <SidebarNavigation />
                 <div className="flex-1 min-w-0 p-4 md:p-8">
                   <div key={view} className="animate-in fade-in duration-150">
-                    {view === 'dashboard' && <Dashboard />}
+                    {(view === 'dashboard' || view === 'pricing') && <Dashboard hideGuide={onboardingOpen} />}
                     {view === 'pipeline-progress' && <PipelineProgressTab />}
                     {view === 'candidate-profile' && <CandidateProfileTab />}
                     {view === 'watchlist' && <CompanyWatchlist />}

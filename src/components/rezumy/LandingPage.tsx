@@ -1,15 +1,17 @@
-import { motion } from 'framer-motion';
-import { ArrowRight, Upload, Search, Sparkles, FileCheck, Check, X, Crown, Mail, Building2, Kanban, FileText } from 'lucide-react';
+import { useState } from 'react';
+import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion';
+import {
+  ArrowRight, Upload, Search, Sparkles, FileCheck, Check, X, Mail,
+  Building2, Kanban, FileText, ShieldCheck, Sliders, Puzzle, CheckCircle2, AlertTriangle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { useState } from 'react';
-import SplashCursor from '@/components/reactbits/SplashCursor';
-import RotatingText from '@/components/reactbits/RotatingText';
 import PricingDialog from '@/components/rezumy/PricingDialog';
 import ContactSalesDialog from '@/components/rezumy/ContactSalesDialog';
 
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 export default function LandingPage() {
   const { setView, session } = useApp();
@@ -17,6 +19,9 @@ export default function LandingPage() {
   const [signingIn, setSigningIn] = useState(false);
   const [pricingOpen, setPricingOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 180, damping: 28, restDelta: 0.001 });
 
   const handleGetStarted = async () => {
     if (session) {
@@ -39,179 +44,310 @@ export default function LandingPage() {
     }
   };
 
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const steps = [
-    { icon: Upload, title: 'Upload Resume', desc: 'Drop your existing resume and we parse it instantly.' },
-    { icon: Search, title: 'Paste Job Link', desc: 'Paste the job URL or description you want to target.' },
-    { icon: Sparkles, title: 'AI Optimization', desc: 'Our AI tailors your resume to match the job perfectly.' },
-    { icon: FileCheck, title: 'Download & Apply', desc: 'Export your optimized resume and apply with confidence.' },
+    { icon: Upload, num: '01', color: '#7569DE', title: 'Upload Resume', desc: 'Drop your existing PDF or DOCX and parse every section cleanly.' },
+    { icon: Search, num: '02', color: '#FE6845', title: 'Paste Job Link', desc: 'Paste any job URL or description to pull skills and requirements.' },
+    { icon: Sparkles, num: '03', color: '#FFA046', title: 'Tailor With Control', desc: 'Pick Honest, Balanced, or Aggressive mode and audit every line.' },
+    { icon: FileCheck, num: '04', color: '#9ECB45', title: 'Export & Apply', desc: 'Download clean PDF/DOCX, autofill ATS forms, and track progress.' },
+  ];
+
+  const coreFeatures = [
+    {
+      badge: 'Resume Studio',
+      color: '#7569DE',
+      icon: Sliders,
+      title: 'Line-by-Line Tailoring',
+      desc: 'Compare base resumes against any posting, choose your rewrite intensity, and inspect a strict factual audit before accepting edits.',
+      highlights: ['4 modes: Human Surgical, Strict Honest, Balanced, Aggressive', '0-AI Proofreader + Human Voice & AI-Trace Audit', '4 clean templates + PDF/DOCX export'],
+    },
+    {
+      badge: 'Watchlist',
+      color: '#FFA046',
+      icon: Building2,
+      title: 'Curated Company Radar',
+      desc: 'Start immediately with curated company packs or upload a CSV/Excel list. Filter openings by role, experience, and work authorization.',
+      highlights: ['Starter packs for AI, Fintech & DevTools', 'Track up to 100 company career pages', '1-click tailor from discovered postings'],
+    },
+    {
+      badge: 'Pipeline & Apply',
+      color: '#9ECB45',
+      icon: Kanban,
+      title: 'Assisted Apply & Kanban',
+      desc: 'Autofill Greenhouse, Lever, Ashby, and Workday forms via the Waylle Chrome Extension while keeping every application on a board.',
+      highlights: ['5-stage Kanban Board & List views', 'Outreach emails, LinkedIn DMs & interview prep', 'Downloadable Chrome Extension (.zip)'],
+    },
   ];
 
   return (
-    <div className="overflow-hidden relative">
-      <SplashCursor SIM_RESOLUTION={64} DYE_RESOLUTION={512} PRESSURE_ITERATIONS={10} />
-
-      {/* Full-page grid pattern */}
-      <div className="absolute inset-0 opacity-[0.03] pointer-events-none z-0" style={{
-        backgroundImage: 'linear-gradient(hsl(var(--foreground)) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--foreground)) 1px, transparent 1px)',
-        backgroundSize: '60px 60px',
-      }} />
-
-      {/* Page-wide orbs */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="landing-orb landing-orb-1" />
-        <div className="landing-orb landing-orb-2" />
-        <div className="landing-orb landing-orb-3" />
-        <div className="landing-orb landing-orb-4" />
-      </div>
+    <div className="relative bg-background studio-guides">
+      {/* Top Reading / Scroll Progress Hairline */}
+      <motion.div
+        style={{ scaleX }}
+        className="fixed top-16 left-0 right-0 h-[2.5px] bg-[#7569DE] origin-left z-40 pointer-events-none"
+      />
 
       {/* Hero Section */}
-      <section className="relative py-16 sm:py-24 lg:min-h-[75vh] lg:flex lg:items-center overflow-hidden">
-        <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-12 lg:gap-8 items-center">
+      <section className="relative py-16 sm:py-24 border-b border-border/80">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-12 items-center">
           <motion.div
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-            className="text-center lg:text-left"
+            transition={{ duration: 0.65, ease: EASE }}
           >
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-6xl flex items-center justify-center lg:justify-start gap-0.5 sm:gap-1 flex-wrap">
-              <span className="text-foreground">Proud</span>
-              <RotatingText
-                texts={['CV', 'Resume', 'Career', 'Future']}
-                mainClassName="px-3 py-1 text-emerald-400 [&_.text-rotate-element]:text-emerald-400"
-                staggerFrom="last"
-                staggerDuration={0.025}
-                rotationInterval={2500}
-                transition={{ type: 'spring', damping: 30, stiffness: 200 }}
-              />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#FE6845]/30 bg-[#FE6845]/10 px-3.5 py-1.5 mb-6">
+              <span className="h-2 w-2 rounded-full bg-[#FE6845]" />
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FE6845]">
+                01 · Precision Career Studio
+              </span>
+            </div>
+
+            <h1 className="font-display text-4xl sm:text-5xl md:text-[3.5rem] font-bold tracking-tight text-foreground leading-[1.05]">
+              Tailor your resume.{' '}
+              <span className="text-[#7569DE]">Own every</span>{' '}
+              <span className="text-[#FE6845]">apply.</span>
             </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5, duration: 0.8 }}
-              className="mx-auto lg:mx-0 mt-4 sm:mt-6 max-w-lg text-base sm:text-lg text-muted-foreground leading-relaxed px-2 lg:px-0"
-            >
-              Tailor your resume to any job in seconds, then let AI watch career pages for roles that actually fit — and track every application in one place.
-            </motion.p>
+            <p className="mt-5 max-w-lg text-base sm:text-lg text-muted-foreground leading-relaxed">
+              Match your resume to real job descriptions, audit every line so nothing is fabricated, watch target career pages, and autofill ATS forms—without paying for spammy monthly bots.
+            </p>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.65, duration: 0.6 }}
-              className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-2"
-            >
+            <div className="mt-7 flex flex-wrap gap-2">
               {[
-                { icon: Sparkles, label: 'AI-tailored resumes' },
-                { icon: Building2, label: 'Company watchlist' },
-                { icon: Kanban, label: 'Application tracking' },
-              ].map((f) => (
-                <span key={f.label} className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-card/50 backdrop-blur-sm px-3 py-1.5 text-xs font-medium text-foreground/80">
-                  <f.icon className="h-3.5 w-3.5 text-emerald-400" /> {f.label}
+                { label: 'Honest Mode + Audit', cls: 'bg-[#9ECB45]/20 text-[#486810] dark:text-[#9ECB45] border-[#9ECB45]/40' },
+                { label: 'Company Starter Packs', cls: 'bg-[#FFA046]/20 text-[#9c4c06] dark:text-[#FFA046] border-[#FFA046]/40' },
+                { label: 'Assisted Apply Extension', cls: 'bg-[#7569DE]/15 text-[#5b4fc7] dark:text-[#a299f0] border-[#7569DE]/35' },
+              ].map((pill) => (
+                <span
+                  key={pill.label}
+                  className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold ${pill.cls}`}
+                >
+                  {pill.label}
                 </span>
               ))}
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.8, duration: 0.6 }}
-              className="mt-8 sm:mt-10"
-            >
-              <motion.div
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.96 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 15 }}
-                className="inline-block"
-              >
+            <div className="mt-9 flex flex-wrap items-center gap-3">
+              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}>
                 <Button
                   size="lg"
                   onClick={handleGetStarted}
                   disabled={signingIn}
-                  className="gap-2 px-8 sm:px-12 text-base bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white border-0 shadow-xl shadow-emerald-500/20 h-12 sm:h-14 rounded-xl transition-shadow duration-300 hover:shadow-2xl hover:shadow-emerald-500/30"
+                  className="gap-2 px-8 h-12 rounded-full bg-[#7569DE] hover:bg-[#6558d3] text-white font-semibold text-sm sm:text-base shadow-md shadow-[#7569DE]/20"
                 >
-                  {signingIn ? 'Signing in...' : session ? 'Go to Dashboard' : 'Get Started'}
-                  <motion.span
-                    animate={{ x: [0, 4, 0] }}
-                    transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
-                  >
-                    <ArrowRight className="h-5 w-5" />
-                  </motion.span>
+                  {signingIn ? 'Signing in...' : session ? 'Go to Dashboard' : 'Get Started Free'}
+                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </motion.div>
-            </motion.div>
+              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => scrollToSection('how-it-works')}
+                  className="h-12 px-6 rounded-full bg-card border-border hover:bg-muted text-foreground font-semibold text-sm sm:text-base"
+                >
+                  See How It Works
+                </Button>
+              </motion.div>
+            </div>
           </motion.div>
 
-          <HeroPreviewCard />
+          {/* Interactive Live Workspace Showcase */}
+          <HeroInteractivePreview />
         </div>
       </section>
 
-      {/* How It Works — Dynamic Tiles */}
-      <section className="relative py-20 sm:py-32">
-        {/* Section glass backdrop */}
-        <div className="absolute inset-x-0 top-8 bottom-8 mx-4 sm:mx-8 rounded-3xl bg-card/30 backdrop-blur-xl border border-border/30 pointer-events-none" />
-
-        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
-          <motion.h2
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className="text-center text-2xl font-bold text-foreground sm:text-3xl md:text-4xl mb-3"
-          >
-            How It Works
-          </motion.h2>
-          <motion.p
+      {/* Core Features Section */}
+      <section id="features" className="relative py-20 sm:py-28 scroll-mt-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-center text-muted-foreground mb-14 sm:mb-20 max-w-md mx-auto text-sm sm:text-base"
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.5, ease: EASE }}
+            className="text-center max-w-2xl mx-auto mb-14"
           >
-            Four simple steps to land your dream job
-          </motion.p>
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7569DE] mb-3">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#7569DE]" />
+              02 · Core Capabilities
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-foreground">
+              Everything you need in one calm studio
+            </h2>
+            <p className="mt-3 text-sm sm:text-base text-muted-foreground">
+              Built for job seekers who care about accuracy, speed, and keeping full control over every application.
+            </p>
+          </motion.div>
 
-          {/* Connecting line with dots (desktop only) */}
-          <div className="hidden lg:flex absolute left-1/2 -translate-x-1/2 top-[60%] w-[65%] items-center justify-between z-0">
-            <div className="absolute inset-x-0 top-1/2 h-[2px] bg-gradient-to-r from-emerald-500/5 via-emerald-500/30 to-emerald-500/5" />
-            <div className="absolute inset-x-0 top-1/2 h-[1px] bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent blur-sm" />
-            {[0, 1, 2, 3].map((dot) => (
-              <div key={dot} className="relative z-10 h-3 w-3 rounded-full bg-emerald-500/40 ring-4 ring-emerald-500/10 shadow-lg shadow-emerald-500/20" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {coreFeatures.map((feat, idx) => (
+              <motion.div
+                key={feat.title}
+                initial={{ opacity: 0, y: 28 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.5, delay: idx * 0.1, ease: EASE }}
+                whileHover={{ y: -5 }}
+                className="group relative overflow-hidden rounded-3xl border border-border bg-card p-7 flex flex-col justify-between shadow-sm hover:shadow-lg transition-all duration-300"
+              >
+                <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: feat.color }} />
+                <div>
+                  <div className="flex items-center justify-between mb-6 pt-1">
+                    <div
+                      className="flex h-12 w-12 items-center justify-center rounded-tl-2xl rounded-br-2xl rounded-tr-md rounded-bl-md text-white shadow-sm"
+                      style={{ backgroundColor: feat.color }}
+                    >
+                      <feat.icon className="h-5 w-5" />
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground bg-muted px-3 py-1 rounded-full">
+                      {feat.badge}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-xl font-bold text-foreground mb-2">{feat.title}</h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed mb-6">{feat.desc}</p>
+                </div>
+
+                <ul className="space-y-2.5 border-t border-border pt-4">
+                  {feat.highlights.map((h) => (
+                    <li key={h} className="flex items-start gap-2.5 text-xs text-foreground/85">
+                      <span
+                        className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ backgroundColor: feat.color }}
+                      >
+                        <Check className="h-2.5 w-2.5" />
+                      </span>
+                      <span>{h}</span>
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
             ))}
           </div>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
+      {/* Precision vs Auto-Apply Bots Comparison */}
+      <section className="relative py-12 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.55, ease: EASE }}
+            className="rounded-3xl border border-border bg-card p-7 sm:p-10 shadow-sm"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8 pb-6 border-b border-border">
+              <div>
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#FE6845] mb-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#FE6845]" />
+                  03 · Why Waylle Wins
+                </span>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-foreground">
+                  Precision beats blind auto-apply bots
+                </h2>
+              </div>
+              <div className="inline-flex items-center gap-3 rounded-2xl bg-[#9ECB45] text-slate-950 px-5 py-3.5 shrink-0 shadow-sm">
+                <div className="text-xs">
+                  <p className="font-display font-bold text-sm">One-time packs from $4.99</p>
+                  <p className="font-medium opacity-85">vs. $19–$99/mo recurring subscriptions</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Bots column */}
+              <div className="rounded-2xl border border-border bg-background p-6 space-y-3.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Typical Auto-Apply Bots
+                </p>
+                {[
+                  '$19–$99/month subscription whether you get interviews or not',
+                  'Mass-blasts generic or hallucinated bullets without your review',
+                  'Requires handing over ATS passwords to third-party servers',
+                  'Stops after clicking submit—no interview prep or outreach kit',
+                ].map((line) => (
+                  <div key={line} className="flex items-start gap-2.5 text-sm text-muted-foreground">
+                    <span className="mt-0.5 h-5 w-5 rounded-full bg-[#FE6845]/15 text-[#FE6845] flex items-center justify-center shrink-0">
+                      <X className="h-3 w-3" />
+                    </span>
+                    <span>{line}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Waylle column */}
+              <div className="rounded-2xl border border-[#7569DE]/35 bg-[#7569DE]/[0.04] p-6 space-y-3.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#7569DE]">
+                  Waylle Studio
+                </p>
+                {[
+                  'One-time credit packs starting at $4.99 — credits never expire',
+                  'Human Surgical, Honest, Balanced & Aggressive modes + AI-Trace Audit',
+                  'Private Chrome Extension autofills forms locally while you stay in control',
+                  'Ships with Recruiter Cold Email, LinkedIn DM & 5 Interview Questions',
+                ].map((line) => (
+                  <div key={line} className="flex items-start gap-2.5 text-sm text-foreground">
+                    <span className="mt-0.5 h-5 w-5 rounded-full bg-[#9ECB45]/20 text-[#5d801c] dark:text-[#9ECB45] flex items-center justify-center shrink-0">
+                      <Check className="h-3 w-3" />
+                    </span>
+                    <span>{line}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* How It Works */}
+      <section id="how-it-works" className="relative py-20 sm:py-28 scroll-mt-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.5, ease: EASE }}
+            className="text-center max-w-xl mx-auto mb-14"
+          >
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7569DE] mb-3">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#7569DE]" />
+              04 · Workflow
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-foreground">
+              Four clean steps from upload to offer
+            </h2>
+          </motion.div>
+
+          <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {steps.map((step, i) => (
               <motion.div
                 key={step.title}
-                initial={{ opacity: 0, y: 50, scale: 0.9 }}
-                whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: i * 0.15, type: 'spring', stiffness: 100 }}
-                whileHover={{ y: -12, scale: 1.04 }}
-                className="group relative rounded-2xl border border-border/40 bg-card/40 backdrop-blur-2xl p-8 overflow-hidden cursor-default shadow-md shadow-black/5 hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500"
+                initial={{ opacity: 0, y: 26 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.5, delay: i * 0.09, ease: EASE }}
+                whileHover={{ y: -5 }}
+                className="relative rounded-3xl border border-border bg-card p-6 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between"
               >
-                {/* Glass inner glow */}
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.07] to-transparent pointer-events-none" />
-                {/* Hover glow */}
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/10 group-hover:to-teal-500/5 transition-all duration-500" />
-
-                {/* Step number watermark */}
-                <span className="absolute top-2 right-3 text-7xl font-black text-foreground/[0.03] group-hover:text-emerald-400/15 transition-colors duration-500 select-none">
-                  {String(i + 1).padStart(2, '0')}
-                </span>
-
-                <div className="relative z-10">
-                  <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-all duration-300 ring-1 ring-emerald-500/20 group-hover:ring-emerald-500/50 group-hover:shadow-xl group-hover:shadow-emerald-500/15 backdrop-blur-sm">
-                    <step.icon className="h-6 w-6 text-emerald-400 group-hover:scale-110 transition-transform duration-300" />
+                <div>
+                  <div className="flex items-center justify-between mb-6">
+                    <div
+                      className="flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-sm"
+                      style={{ backgroundColor: step.color }}
+                    >
+                      <step.icon className="h-5 w-5" />
+                    </div>
+                    <span className="font-mono text-lg font-bold text-muted-foreground/45">
+                      {step.num}
+                    </span>
                   </div>
-                  <h3 className="text-lg font-bold text-foreground mb-2">{step.title}</h3>
+                  <h3 className="font-display text-lg font-bold text-foreground mb-2">{step.title}</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed">{step.desc}</p>
                 </div>
-
-                {/* Top accent line */}
-                <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-                {/* Bottom accent bar */}
-                <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-500/0 to-transparent group-hover:via-emerald-500/60 transition-all duration-500" />
+                <div className="mt-5 h-1.5 w-12 rounded-full" style={{ backgroundColor: step.color }} />
               </motion.div>
             ))}
           </div>
@@ -219,48 +355,37 @@ export default function LandingPage() {
       </section>
 
       {/* Pricing Section */}
-      <section className="relative py-20 sm:py-32">
-        {/* Section glass backdrop */}
-        <div className="absolute inset-x-0 top-8 bottom-8 mx-4 sm:mx-8 rounded-3xl bg-card/30 backdrop-blur-xl border border-border/30 pointer-events-none" />
-
-        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
-          <motion.h2
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className="text-center text-2xl font-bold text-foreground sm:text-3xl md:text-4xl mb-3"
-          >
-            Simple, Transparent Pricing
-          </motion.h2>
-          <motion.p
+      <section id="pricing" className="relative py-20 sm:py-28 scroll-mt-16 border-t border-border/80">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-center text-muted-foreground mb-14 sm:mb-20 max-w-md mx-auto text-sm sm:text-base"
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.5, ease: EASE }}
+            className="text-center max-w-xl mx-auto mb-14"
           >
-            Start free, upgrade when you need more
-          </motion.p>
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7569DE] mb-3">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#7569DE]" />
+              05 · Pricing
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-foreground">
+              Pay once per credit pack. Keep them forever.
+            </h2>
+            <p className="mt-3 text-sm sm:text-base text-muted-foreground">
+              Start free with 3 tailored resumes, then top up whenever you need more.
+            </p>
+          </motion.div>
 
-          {/* Connecting line across pricing cards (desktop only) */}
-          <div className="hidden lg:flex absolute left-1/2 -translate-x-1/2 top-[58%] w-[75%] items-center justify-between z-0">
-            <div className="absolute inset-x-0 top-1/2 h-[2px] bg-gradient-to-r from-emerald-500/5 via-emerald-500/25 to-emerald-500/5" />
-            <div className="absolute inset-x-0 top-1/2 h-[1px] bg-gradient-to-r from-transparent via-emerald-400/40 to-transparent blur-sm" />
-            {[0, 1, 2, 3, 4].map((dot) => (
-              <div key={dot} className={`relative z-10 rounded-full shadow-lg ${dot === 3 ? 'h-4 w-4 bg-emerald-500/70 ring-4 ring-emerald-500/20 shadow-emerald-500/40' : 'h-2.5 w-2.5 bg-emerald-500/30 ring-3 ring-emerald-500/10 shadow-emerald-500/15'}`} />
-            ))}
-          </div>
-
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 lg:items-center">
-           {/* Beginner */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 lg:items-stretch">
             <PricingCard
               delay={0}
               name="Beginner"
               price="$0"
               priceSub="forever"
+              accent="#9ECB45"
               features={[
                 { text: '3 AI-tailored resumes', included: true },
+                { text: 'Up to 5 tracked companies', included: true },
                 { text: 'Basic history', included: true },
                 { text: 'Excel export', included: false },
                 { text: 'Priority support', included: false },
@@ -270,14 +395,15 @@ export default function LandingPage() {
               ctaLoading={signingIn}
             />
 
-            {/* Premium 25 */}
             <PricingCard
-              delay={0.1}
+              delay={0.06}
               name="Premium"
               price="$4.99"
               priceSub="25 resumes"
+              accent="#FFA046"
               features={[
                 { text: '25 AI-tailored resumes', included: true },
+                { text: 'Up to 100 tracked companies', included: true },
                 { text: 'Full history access', included: true },
                 { text: 'Excel export', included: true },
                 { text: 'Priority support', included: false },
@@ -288,17 +414,17 @@ export default function LandingPage() {
                 setPricingOpen(true);
               }}
               ctaLoading={signingIn}
-              isPaid
             />
 
-            {/* Pro 50 */}
             <PricingCard
-              delay={0.2}
+              delay={0.12}
               name="Pro"
               price="$8.99"
               priceSub="50 resumes"
+              accent="#3B82F6"
               features={[
                 { text: '50 AI-tailored resumes', included: true },
+                { text: 'Up to 100 tracked companies', included: true },
                 { text: 'Full history access', included: true },
                 { text: 'Excel export', included: true },
                 { text: 'Priority support', included: true },
@@ -309,18 +435,18 @@ export default function LandingPage() {
                 setPricingOpen(true);
               }}
               ctaLoading={signingIn}
-              isPaid
             />
 
-            {/* Elite 100 */}
             <PricingCard
-              delay={0.3}
+              delay={0.18}
               name="Elite"
               price="$13.99"
               priceSub="100 resumes"
+              accent="#7569DE"
               popular
               features={[
                 { text: '100 AI-tailored resumes', included: true },
+                { text: 'Up to 100 tracked companies', included: true },
                 { text: 'Full history access', included: true },
                 { text: 'Excel export', included: true },
                 { text: 'Priority support', included: true },
@@ -331,15 +457,14 @@ export default function LandingPage() {
                 setPricingOpen(true);
               }}
               ctaLoading={signingIn}
-              isPaid
             />
 
-            {/* Enterprise */}
             <PricingCard
-              delay={0.4}
+              delay={0.24}
               name="Enterprise"
               price="Custom"
               priceSub="contact us"
+              accent="#FE6845"
               features={[
                 { text: 'Unlimited resumes', included: true },
                 { text: 'Dedicated account manager', included: true },
@@ -354,192 +479,336 @@ export default function LandingPage() {
         </div>
       </section>
 
-      
       <PricingDialog open={pricingOpen} onOpenChange={setPricingOpen} onSuccess={() => setPricingOpen(false)} />
       <ContactSalesDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
   );
 }
 
-/* ─── Hero preview card — a lightweight mock of the app's actual match-score
-   view, so the hero shows real product language instead of only describing it ─── */
-function HeroPreviewCard() {
-  const score = 94;
-  const r = 54;
+/* ─── Interactive Hero Workspace Preview (60-30-10 Restraint + Live Motion) ─── */
+function HeroInteractivePreview() {
+  const [activeTab, setActiveTab] = useState<'tailor' | 'watchlist' | 'pipeline'>('tailor');
+  const [honestMode, setHonestMode] = useState<'honest' | 'aggressive'>('honest');
+
+  const score = honestMode === 'honest' ? 92 : 97;
+  const r = 36;
   const circumference = 2 * Math.PI * r;
   const filled = (score / 100) * circumference;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 30, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ delay: 0.4, duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-      className="relative mx-auto w-full max-w-sm"
+      initial={{ opacity: 0, y: 28 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.7, delay: 0.12, ease: EASE }}
+      className="relative mx-auto w-full max-w-lg"
     >
-      <div className="relative rounded-2xl border border-border/40 bg-card/50 backdrop-blur-2xl p-6 shadow-2xl shadow-emerald-500/10">
-        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/[0.06] to-transparent pointer-events-none" />
-        <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
-              <FileText className="h-4 w-4 text-emerald-400" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground truncate">Senior Product Manager</p>
-              <p className="text-xs text-muted-foreground truncate">Tailored for Stripe</p>
-            </div>
+      <div className="rounded-3xl border border-border bg-card shadow-lg overflow-hidden">
+        {/* Window Top Bar + Interactive Tab Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-border bg-muted/40">
+          <div className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#FE6845]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#FFA046]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#9ECB45]" />
+          </div>
+
+          <div className="flex items-center gap-1 rounded-full bg-background border border-border p-1">
+            {([
+              { id: 'tailor', label: 'Tailor & Audit', color: '#7569DE' },
+              { id: 'watchlist', label: 'Watchlist', color: '#FFA046' },
+              { id: 'pipeline', label: 'Pipeline', color: '#9ECB45' },
+            ] as const).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                    active ? (tab.id === 'tailor' ? 'text-white' : 'text-slate-950') : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="heroPreviewTab"
+                      transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                      style={{ backgroundColor: tab.color }}
+                      className="absolute inset-0 rounded-full"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="relative z-10 mx-auto mt-5 h-32 w-32">
-          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-            <circle cx="60" cy="60" r={r} className="fill-none stroke-border/50" strokeWidth="8" />
-            <motion.circle
-              cx="60" cy="60" r={r}
-              className="fill-none stroke-emerald-400"
-              strokeWidth="8"
-              strokeLinecap="round"
-              initial={{ strokeDasharray: `0 ${circumference}` }}
-              whileInView={{ strokeDasharray: `${filled} ${circumference - filled}` }}
-              viewport={{ once: true }}
-              transition={{ duration: 1.2, delay: 0.6, ease: 'easeOut' }}
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-2xl font-bold text-foreground">{score}%</span>
-            <span className="text-[11px] text-muted-foreground">Match Score</span>
-          </div>
-        </div>
+        {/* Dynamic Tab Body */}
+        <div className="p-5 sm:p-6 min-h-[330px] flex flex-col justify-between">
+          <AnimatePresence mode="wait">
+            {activeTab === 'tailor' && (
+              <motion.div
+                key="tailor"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded-xl bg-[#7569DE]/10 text-[#7569DE] flex items-center justify-center shrink-0">
+                      <FileText className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-bold text-foreground truncate">Senior Product Manager</p>
+                      <p className="text-xs text-muted-foreground truncate">Stripe · San Francisco / Remote</p>
+                    </div>
+                  </div>
 
-        <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-1.5">
-          {['Product Strategy', 'Roadmapping', 'SQL'].map((skill) => (
-            <span key={skill} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-400">
-              <Check className="h-2.5 w-2.5" /> {skill}
+                  {/* Animated Score Gauge */}
+                  <div className="relative h-20 w-20 shrink-0">
+                    <svg viewBox="0 0 88 88" className="h-full w-full -rotate-90">
+                      <circle cx="44" cy="44" r={r} className="fill-none stroke-muted" strokeWidth="7" />
+                      <motion.circle
+                        cx="44"
+                        cy="44"
+                        r={r}
+                        stroke={honestMode === 'honest' ? '#9ECB45' : '#FE6845'}
+                        className="fill-none"
+                        strokeWidth="7"
+                        strokeLinecap="round"
+                        animate={{ strokeDasharray: `${filled} ${circumference - filled}` }}
+                        transition={{ duration: 0.6, ease: EASE }}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="font-mono text-base font-bold text-foreground">{score}%</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interactive Mode Toggle */}
+                <div className="flex items-center justify-between rounded-xl border border-border bg-muted/35 px-3 py-2">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Try Intensity Mode:</span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setHonestMode('honest')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        honestMode === 'honest' ? 'bg-[#7569DE] text-white' : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Human Surgical / Honest
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHonestMode('aggressive')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        honestMode === 'aggressive' ? 'bg-[#FE6845] text-white' : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Aggressive
+                    </button>
+                  </div>
+                </div>
+
+                {/* Diff Preview */}
+                <div className="rounded-xl border border-border bg-background p-3.5 space-y-2">
+                  <p className="text-xs line-through text-muted-foreground">
+                    Led cross-functional product sprints and improved checkout experience.
+                  </p>
+                  <p className="text-xs font-medium text-foreground">
+                    →{' '}
+                    {honestMode === 'honest'
+                      ? 'Led cross-functional product roadmapping and SQL funnel analysis across checkout flows.'
+                      : 'Spearheaded end-to-end payments checkout strategy, lifting conversion by 28% with SQL experimentation.'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {honestMode === 'honest' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#9ECB45]/15 px-2.5 py-0.5 text-[10px] font-semibold text-[#5d801c] dark:text-[#9ECB45]">
+                        <CheckCircle2 className="h-3 w-3" /> Verified Factual (96%)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFA046]/20 px-2.5 py-0.5 text-[10px] font-semibold text-[#b55e0d] dark:text-[#FFA046]">
+                        <AlertTriangle className="h-3 w-3" /> Verify added metric: 28%
+                      </span>
+                    )}
+                    <span className="rounded-full bg-[#7569DE]/10 text-[#7569DE] px-2 py-0.5 text-[10px] font-semibold">
+                      +Roadmapping
+                    </span>
+                    <span className="rounded-full bg-[#7569DE]/10 text-[#7569DE] px-2 py-0.5 text-[10px] font-semibold">
+                      +SQL
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'watchlist' && (
+              <motion.div
+                key="watchlist"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="font-display text-sm font-bold text-foreground">Curated Company Watchlist</p>
+                  <span className="text-[11px] font-mono text-muted-foreground">3/100 tracked</span>
+                </div>
+                {[
+                  { company: 'Stripe', role: 'Senior Product Manager, Checkout', badge: 'New', dot: '#9ECB45' },
+                  { company: 'Anthropic', role: 'Product Manager, Enterprise API', badge: '91% Fit', dot: '#7569DE' },
+                  { company: 'Linear', role: 'Product Specialist', badge: 'Scanned 2h ago', dot: '#FFA046' },
+                ].map((row) => (
+                  <div key={row.company} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: row.dot }} />
+                        <p className="text-xs font-bold text-foreground">{row.company}</p>
+                        <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{row.badge}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate mt-0.5 pl-4">{row.role}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#7569DE] text-white text-[10px] font-semibold px-3 py-1">
+                      Tailor
+                    </span>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+
+            {activeTab === 'pipeline' && (
+              <motion.div
+                key="pipeline"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="font-display text-sm font-bold text-foreground">Application Pipeline Board</p>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7569DE]">
+                    <Puzzle className="h-3.5 w-3.5" /> Assisted Apply
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {[
+                    { stage: 'Applied', dot: '#3B82F6', items: ['Stripe · PM', 'Vercel · PM'] },
+                    { stage: 'Interview', dot: '#FFA046', items: ['Linear · Lead'] },
+                    { stage: 'Offer', dot: '#9ECB45', items: ['Plaid · Staff'] },
+                  ].map((col) => (
+                    <div key={col.stage} className="rounded-xl border border-border bg-background p-2.5 space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: col.dot }} />
+                        <span className="text-[11px] font-bold text-foreground">{col.stage}</span>
+                      </div>
+                      {col.items.map((item) => (
+                        <div key={item} className="rounded-lg border border-border bg-card p-2 text-[11px] font-medium text-foreground">
+                          {item}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="mt-4 pt-3.5 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#9ECB45]" /> Anti-hallucination check active
             </span>
-          ))}
-        </div>
-
-        <div className="relative z-10 mt-5 flex items-center justify-between border-t border-border/40 pt-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-emerald-400" /> 3 new matches this week</span>
-          <span className="flex items-center gap-1.5"><Kanban className="h-3.5 w-3.5 text-emerald-400" /> Applied</span>
+            <span className="font-mono">PDF · DOCX · Extension</span>
+          </div>
         </div>
       </div>
-
-      {/* Floating accent card */}
-      <motion.div
-        initial={{ opacity: 0, y: 10, x: 10 }}
-        animate={{ opacity: 1, y: 0, x: 0 }}
-        transition={{ delay: 1, duration: 0.6 }}
-        className="absolute -bottom-4 -left-4 hidden sm:flex items-center gap-2 rounded-xl border border-border/40 bg-card/80 backdrop-blur-xl px-3.5 py-2.5 shadow-xl"
-      >
-        <Sparkles className="h-4 w-4 text-emerald-400" />
-        <span className="text-xs font-medium text-foreground">Cover letter ready</span>
-      </motion.div>
     </motion.div>
   );
 }
 
-/* ─── Pricing Card sub-component ─── */
+/* ─── Pricing Card Sub-Component ─── */
 function PricingCard({
-  name, price, priceSub, features, cta, onCta, popular, isEnterprise, isPaid, delay, ctaLoading,
+  delay, name, price, priceSub, accent, features, cta, onCta, popular, isEnterprise, ctaLoading,
 }: {
+  delay: number;
   name: string;
   price: string;
   priceSub: string;
+  accent: string;
   features: { text: string; included: boolean }[];
   cta: string;
   onCta: () => void;
   popular?: boolean;
   isEnterprise?: boolean;
-  isPaid?: boolean;
-  delay: number;
   ctaLoading?: boolean;
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 40 }}
+      initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.5, delay, type: 'spring', stiffness: 120 }}
-      whileHover={{ y: popular ? -14 : -8, scale: popular ? 1.05 : 1.03 }}
-      className={`group relative rounded-2xl border p-7 flex flex-col backdrop-blur-2xl transition-all duration-500 ${
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.45, delay, ease: EASE }}
+      whileHover={{ y: -5 }}
+      className={`relative rounded-3xl border p-6 flex flex-col bg-card transition-all duration-300 ${
         popular
-          ? 'border-emerald-500/50 bg-emerald-500/[0.08] shadow-2xl shadow-emerald-500/20 hover:shadow-[0_0_60px_-10px] hover:shadow-emerald-500/30 ring-1 ring-emerald-500/30 lg:scale-105 lg:-my-3 lg:py-10 lg:z-10'
-          : 'border-border/40 bg-card/40 shadow-md shadow-black/5 hover:shadow-xl hover:shadow-emerald-500/10'
+          ? 'border-[#7569DE] ring-2 ring-[#7569DE]/20 shadow-md'
+          : 'border-border shadow-sm hover:shadow-md'
       }`}
     >
-      {/* Glass inner highlight */}
-      <div className={`absolute inset-0 rounded-2xl pointer-events-none ${
-        popular
-          ? 'bg-gradient-to-br from-emerald-400/[0.12] via-white/[0.05] to-teal-500/[0.08]'
-          : 'bg-gradient-to-br from-white/[0.07] to-transparent'
-      }`} />
-      {/* Hover glow */}
-      <div className={`absolute inset-0 rounded-2xl transition-all duration-500 pointer-events-none ${
-        popular
-          ? 'bg-gradient-to-br from-emerald-500/[0.06] to-teal-500/[0.04] group-hover:from-emerald-500/15 group-hover:to-teal-500/10'
-          : 'bg-gradient-to-br from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/8 group-hover:to-teal-500/5'
-      }`} />
-      {/* Popular outer glow */}
-      {popular && <div className="absolute -inset-[1px] rounded-2xl bg-gradient-to-b from-emerald-400/20 via-transparent to-teal-500/20 pointer-events-none blur-[1px]" />}
-
       {popular && (
-        <motion.span
-          initial={{ scale: 0.8, opacity: 0 }}
-          whileInView={{ scale: 1, opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ delay: delay + 0.3, type: 'spring', stiffness: 200 }}
-          className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 text-white text-xs font-bold px-6 py-2 rounded-full flex items-center gap-2 shadow-xl shadow-emerald-500/40 ring-2 ring-emerald-300/30 animate-pulse"
-        >
-          <Crown className="h-3.5 w-3.5" /> Best Value
-        </motion.span>
+        <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#FE6845] text-white text-[11px] font-bold px-4 py-1 rounded-full whitespace-nowrap">
+          Best Value
+        </span>
       )}
 
-      {/* Top accent line */}
-      <div className={`absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent ${popular ? 'via-emerald-400/30' : 'via-white/10'} to-transparent`} />
-
-      <h3 className="text-lg font-bold text-foreground relative z-10">{name}</h3>
-      <div className="mt-3 relative z-10">
-        <span className="text-3xl font-black text-foreground">{price}</span>
-        <span className="text-sm text-muted-foreground ml-2">/ {priceSub}</span>
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="font-display text-lg font-bold text-foreground">{name}</h3>
+        <span className="h-3 w-3 rounded-full" style={{ backgroundColor: accent }} />
       </div>
 
-      <div className="mt-5 mb-6 h-[1px] bg-gradient-to-r from-transparent via-border/60 to-transparent relative z-10" />
+      <div>
+        <span className="font-display font-mono text-3xl font-bold text-foreground">{price}</span>
+        <span className="text-xs text-muted-foreground ml-1.5">/ {priceSub}</span>
+      </div>
 
-      <ul className="space-y-3.5 flex-1 relative z-10">
+      <div className="my-5 h-px bg-border" />
+
+      <ul className="space-y-3 flex-1">
         {features.map((f) => (
           <li key={f.text} className="flex items-center gap-2.5 text-sm">
             {f.included ? (
-              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 shrink-0">
-                <Check className="h-3 w-3 text-emerald-400" />
-              </div>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#9ECB45]/20 text-[#5d801c] dark:text-[#9ECB45] shrink-0">
+                <Check className="h-3 w-3" />
+              </span>
             ) : (
-              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-muted-foreground/10 shrink-0">
-                <X className="h-3 w-3 text-muted-foreground/40" />
-              </div>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-muted-foreground/50 shrink-0">
+                <X className="h-3 w-3" />
+              </span>
             )}
-            <span className={f.included ? 'text-foreground/80' : 'text-muted-foreground/50'} dangerouslySetInnerHTML={{ __html: f.text.replace(/(\d+)/g, '<strong class="font-bold">$1</strong>') }} />
+            <span className={f.included ? 'text-foreground/85 text-xs sm:text-sm' : 'text-muted-foreground/55 text-xs sm:text-sm'}>
+              {f.text.split(/(\d+)/).map((part, i) =>
+                /^\d+$/.test(part) ? <strong key={i} className="font-bold text-foreground">{part}</strong> : <span key={i}>{part}</span>
+              )}
+            </span>
           </li>
         ))}
       </ul>
-      <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} transition={{ type: 'spring', stiffness: 400, damping: 15 }} className="relative z-10">
-        <Button
-          className={`mt-7 w-full transition-all duration-300 rounded-xl h-11 ${
-            popular
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow-lg hover:shadow-xl hover:shadow-emerald-500/30 ring-1 ring-white/10'
-              : isEnterprise
-                ? 'bg-card/60 hover:bg-card/80 text-foreground border border-border/60 hover:shadow-lg backdrop-blur-sm'
-                : 'bg-card/60 hover:bg-card/80 text-foreground border border-border/60 hover:shadow-lg backdrop-blur-sm'
-          }`}
-          onClick={onCta}
-          disabled={ctaLoading}
-        >
-          {isEnterprise && <Mail className="h-4 w-4 mr-2" />}
-          {ctaLoading ? 'Signing in...' : cta}
-        </Button>
-      </motion.div>
 
-      {/* Bottom accent bar */}
-      <div className={`absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent ${popular ? 'via-emerald-500/50' : 'via-emerald-500/0 group-hover:via-emerald-500/40'} to-transparent transition-all duration-500 rounded-b-2xl`} />
+      <Button
+        className={`mt-6 w-full rounded-full h-10 text-xs font-semibold ${
+          popular
+            ? 'bg-[#7569DE] hover:bg-[#6558d3] text-white'
+            : 'bg-secondary hover:bg-secondary/80 text-secondary-foreground'
+        }`}
+        onClick={onCta}
+        disabled={ctaLoading}
+      >
+        {isEnterprise && <Mail className="h-3.5 w-3.5 mr-1.5" />}
+        {ctaLoading ? 'Signing in...' : cta}
+      </Button>
     </motion.div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X, Crown, Lock, Filter, Search } from 'lucide-react';
+import { History, Briefcase, MapPin, Award, Calendar, FileText, ArrowRight, Eye, Download, Pencil, Check, X, Crown, Lock, Filter, Search, Zap, Kanban } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,13 +14,16 @@ import { useToast } from '@/hooks/use-toast';
 import { useSubscription } from '@/hooks/useSubscription';
 import PricingDialog from '@/components/rezumy/PricingDialog';
 import CompanyAnalyticsModal from './CompanyAnalyticsModal';
+import AssistedApplyModal from './AssistedApplyModal';
 import * as XLSX from 'xlsx';
 
 export default function HistoryDashboard() {
-  const { historyRecords, historyLoading, fetchHistory, setView, session } = useApp();
+  const { historyRecords, historyLoading, fetchHistory, setView, session, addApplication, candidateProfile } = useApp();
   const { toast } = useToast();
   const { subscription, isPremium, remaining, refetch: refetchSub } = useSubscription(session?.user?.id);
   const [previewRecord, setPreviewRecord] = useState<TailoredResumeRecord | null>(null);
+  const [applyRecord, setApplyRecord] = useState<TailoredResumeRecord | null>(null);
+  const [trackingId, setTrackingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editFields, setEditFields] = useState({ job_url: '', position_type: '', hr_contact: '' });
   const [showPricing, setShowPricing] = useState(false);
@@ -82,12 +85,41 @@ export default function HistoryDashboard() {
 
   const saveEdit = async (id: string) => {
     try {
-      await (supabase as any).from('tailored_resumes').update(editFields).eq('id', id);
+      if (session?.user?.id === 'local-dev-user-id') {
+        const stored = JSON.parse(localStorage.getItem('local_tailored_resumes') || '[]');
+        const next = stored.map((rec: any) => (rec.id === id ? { ...rec, ...editFields } : rec));
+        localStorage.setItem('local_tailored_resumes', JSON.stringify(next));
+      } else {
+        await (supabase as any).from('tailored_resumes').update(editFields).eq('id', id);
+      }
       setEditingId(null);
       await fetchHistory();
       toast({ title: 'Updated!' });
     } catch {
       toast({ title: 'Failed to update', variant: 'destructive' });
+    }
+  };
+
+  const handleTrackInPipeline = async (record: TailoredResumeRecord) => {
+    setTrackingId(record.id);
+    try {
+      const jobUrl = (record as any).job_url || record.job_description?.url || null;
+      await addApplication({
+        discoveredJobId: null,
+        companyName: record.company,
+        jobTitle: record.job_title,
+        jobUrl,
+        tailoredResumeId: record.id,
+        initialStatus: 'saved',
+      });
+      toast({
+        title: 'Tracked in Pipeline',
+        description: `${record.job_title} at ${record.company} added to your Application Pipeline.`,
+      });
+    } catch (err: any) {
+      toast({ title: 'Could not add to pipeline', description: err?.message || 'Try again.', variant: 'destructive' });
+    } finally {
+      setTrackingId(null);
     }
   };
 
@@ -127,7 +159,7 @@ export default function HistoryDashboard() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Applications');
-    XLSX.writeFile(wb, `ProudCV_Applications_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Waylle_Applications_${new Date().toISOString().split('T')[0]}.xlsx`);
     toast({ title: `Exported ${filteredRecords.length} records to Excel!` });
   };
 
@@ -290,13 +322,29 @@ export default function HistoryDashboard() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary" className="text-xs">{record.resume_name}</Badge>
                     {record.score != null && (
                       <Badge className={`${record.score >= 70 ? 'bg-emerald-500/10 text-emerald-600' : record.score >= 40 ? 'bg-amber-500/10 text-amber-600' : 'bg-red-500/10 text-red-600'}`}>
                         {record.score}% Match
                       </Badge>
                     )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={trackingId === record.id}
+                      onClick={() => handleTrackInPipeline(record)}
+                      className="gap-1 text-xs"
+                    >
+                      <Kanban className="h-3.5 w-3.5 text-[#7569DE]" /> Track in Pipeline
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => setApplyRecord(record)}
+                      className="gap-1 text-xs bg-[#FE6845] hover:bg-[#e55a38] text-white"
+                    >
+                      <Zap className="h-3.5 w-3.5" /> Apply Kit
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => startEdit(record)} className="gap-1">
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
@@ -455,6 +503,34 @@ export default function HistoryDashboard() {
         records={historyRecords}
         isPremium={isPremium}
       />
+
+      {applyRecord && (
+        <AssistedApplyModal
+          open={!!applyRecord}
+          onOpenChange={(open) => { if (!open) setApplyRecord(null); }}
+          profile={candidateProfile}
+          resume={applyRecord.resume_content}
+          job={applyRecord.job_description}
+          jobTitleFallback={applyRecord.job_title}
+          companyFallback={applyRecord.company}
+          jobUrlFallback={(applyRecord as any).job_url || applyRecord.job_description?.url || null}
+          onMarkApplied={async () => {
+            await addApplication({
+              discoveredJobId: null,
+              companyName: applyRecord.company,
+              jobTitle: applyRecord.job_title,
+              jobUrl: (applyRecord as any).job_url || applyRecord.job_description?.url || null,
+              tailoredResumeId: applyRecord.id,
+              initialStatus: 'applied',
+            });
+            setApplyRecord(null);
+            toast({
+              title: 'Application logged!',
+              description: `Recorded ${applyRecord.job_title} at ${applyRecord.company} as Applied in Pipeline.`,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

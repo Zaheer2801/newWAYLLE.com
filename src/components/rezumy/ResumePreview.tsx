@@ -1,18 +1,23 @@
 import { useRef, useState } from 'react';
-import { Download, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, Send, FileText, FileDown, Layout } from 'lucide-react';
+import { Download, ArrowLeft, Loader2, Mail, Check, Pencil, Sparkles, RefreshCw, Clock, FileText, FileDown, Layout, Zap, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/use-toast';
 import { useSubscription } from '@/hooks/useSubscription';
 import ScorePanel from './ScorePanel';
+import TailoringStepper from './TailoringStepper';
+import OutreachPrepModal from './OutreachPrepModal';
+import AssistedApplyModal from './AssistedApplyModal';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import { TemplateStyle } from '@/types/resume';
 import { cleanSpacedText } from '@/lib/pdfTextExtractor';
+import { generateLocalCoverLetter } from '@/lib/localParsers';
+import { proofreadText } from '@/lib/humanProofreader';
+import { summarizeAuthenticity } from '@/lib/authenticityAudit';
 // jspdf/docx are only needed at export-click time, and are heavy (jspdf
 // pulls in html2canvas transitively) — dynamically imported inside each
 // download handler below instead of loaded into the initial bundle.
@@ -25,7 +30,7 @@ const TEMPLATE_OPTIONS: Array<{ id: TemplateStyle; label: string; description: s
 ];
 
 export default function ResumePreview() {
-  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session, pendingResumeData, pendingResumeFilename, resumes } = useApp();
+  const { getSelectedResume, suggestions, currentScore, setView, currentJob, saveTailoredResume, session, pendingResumeData, pendingResumeFilename, resumes, candidateProfile, matchResults, selectedResumeId, addApplication } = useApp();
   const { toast } = useToast();
   const { canCreateResume, remaining, incrementUsage } = useSubscription(session?.user?.id);
   const resume = getSelectedResume() || (pendingResumeData ? { id: 'pending', filename: pendingResumeFilename || 'Tailored Resume', uploadDate: '', fileSize: '', lastModified: '', content: pendingResumeData } : resumes[0]);
@@ -38,6 +43,10 @@ export default function ResumePreview() {
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
+  const [outreachOpen, setOutreachOpen] = useState(false);
+  const [assistedApplyOpen, setAssistedApplyOpen] = useState(false);
+  const currentMatch = matchResults.find((m) => m.resumeId === (selectedResumeId || resume?.id));
+  const authSummary = summarizeAuthenticity(suggestions, currentJob);
 
   if (!resume) return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 p-8 text-center">
@@ -51,7 +60,7 @@ export default function ResumePreview() {
   const getSummaryText = () => {
     const sug = suggestions.find((s) => s.section === 'summary');
     const raw = sug?.status === 'accepted' ? sug.suggestedText : content.summary;
-    return cleanSpacedText(raw);
+    return proofreadText(cleanSpacedText(raw), { enforceSentenceEnd: true }).text;
   };
 
   const getBulletText = (expIdx: number, bulletIdx: number, original: string) => {
@@ -59,7 +68,7 @@ export default function ResumePreview() {
       (s) => s.section === 'experience' && s.experienceIndex === expIdx && s.bulletIndex === bulletIdx
     );
     const raw = sug?.status === 'accepted' ? sug.suggestedText : original;
-    return cleanSpacedText(raw);
+    return proofreadText(cleanSpacedText(raw), { enforceSentenceEnd: true }).text;
   };
 
   const handleDownloadPDF = async () => {
@@ -342,18 +351,31 @@ export default function ResumePreview() {
     }
     setIsGeneratingCL(true);
     try {
+      if (session?.user?.id === 'local-dev-user-id') {
+        const letter = generateLocalCoverLetter(content, currentJob);
+        setCoverLetter(letter);
+        setCoverLetterOpen(true);
+        logActivity('cover_letter_generated', { jobTitle: currentJob.title, company: currentJob.company });
+        return;
+      }
       const { data, error } = await supabase.functions.invoke('generate-cover-letter', {
         body: { resume: content, job: currentJob, companyProfile: currentJob.companyProfile },
       });
       if (error || data?.error) {
-        toast({ title: 'Error', description: 'Failed to generate cover letter.', variant: 'destructive' });
+        const fallback = generateLocalCoverLetter(content, currentJob);
+        setCoverLetter(fallback);
+        setCoverLetterOpen(true);
+        toast({ title: 'Cover letter generated', description: 'Built locally from your tailored resume and target job.' });
         return;
       }
       setCoverLetter(data.coverLetter);
       setCoverLetterOpen(true);
       logActivity('cover_letter_generated', { jobTitle: currentJob.title, company: currentJob.company });
     } catch {
-      toast({ title: 'Error', description: 'Failed to generate cover letter.', variant: 'destructive' });
+      const fallback = generateLocalCoverLetter(content, currentJob);
+      setCoverLetter(fallback);
+      setCoverLetterOpen(true);
+      toast({ title: 'Cover letter generated', description: 'Built locally from your tailored resume and target job.' });
     } finally {
       setIsGeneratingCL(false);
     }
@@ -422,6 +444,7 @@ export default function ResumePreview() {
 
   return (
     <div className="mx-auto max-w-7xl p-3 sm:p-4 md:p-8">
+      <TailoringStepper current="preview" />
       <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" aria-label="Back to editor" className="shrink-0" onClick={() => setView('editor')}>
@@ -431,6 +454,18 @@ export default function ResumePreview() {
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Badge className="bg-success/10 text-success font-semibold px-2.5 py-1">{currentScore}% Match</Badge>
+          <Badge
+            variant="outline"
+            className={`font-semibold px-2.5 py-1 text-xs ${
+              authSummary.aiTraceCount === 0 && authSummary.metricsFlagCount === 0
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+            }`}
+          >
+            {authSummary.aiTraceCount === 0 && authSummary.metricsFlagCount === 0
+              ? `Human Voice ${authSummary.humanVoiceScore}% · Clean`
+              : `${authSummary.aiTraceCount + authSummary.metricsFlagCount} audit check${authSummary.aiTraceCount + authSummary.metricsFlagCount > 1 ? 's' : ''}`}
+          </Badge>
           <Button onClick={handleSaveAndCreateAnother} size="sm" className="gap-2 font-semibold">
             <RefreshCw className="h-4 w-4" /> <span className="hidden sm:inline">Save &</span> Create Another
           </Button>
@@ -440,6 +475,12 @@ export default function ResumePreview() {
           <Button variant="secondary" size="sm" onClick={handleGenerateCoverLetter} disabled={isGeneratingCL} className="gap-1.5 font-semibold">
             {isGeneratingCL ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
             {isGeneratingCL ? 'Generating...' : 'Cover Letter'}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setOutreachOpen(true)} className="gap-1.5 font-semibold">
+            <MessageSquare className="h-4 w-4 text-[#FFA046]" /> Outreach & Prep
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setAssistedApplyOpen(true)} className="gap-1.5 font-semibold border-[#7569DE]/40 text-[#7569DE] hover:bg-[#7569DE]/10">
+            <Zap className="h-4 w-4" /> Assisted Apply
           </Button>
         </div>
       </div>
@@ -456,23 +497,20 @@ export default function ResumePreview() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-semibold text-muted-foreground hidden md:inline">Template:</span>
-          <Select value={selectedTemplate} onValueChange={(val: TemplateStyle) => setSelectedTemplate(val)}>
-            <SelectTrigger className="w-[220px] h-9 text-xs font-bold border-primary/30 bg-background">
-              <SelectValue placeholder="Select Template" />
-            </SelectTrigger>
-            <SelectContent>
-              {TEMPLATE_OPTIONS.map((t) => (
-                <SelectItem key={t.id} value={t.id} className="text-xs">
-                  <div>
-                    <div className="font-bold">{t.label}</div>
-                    <div className="text-[10px] text-muted-foreground">{t.description}</div>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {TEMPLATE_OPTIONS.map((t) => (
+            <Button
+              key={t.id}
+              type="button"
+              size="sm"
+              variant={selectedTemplate === t.id ? 'default' : 'outline'}
+              onClick={() => setSelectedTemplate(t.id)}
+              className="h-8 text-xs font-semibold"
+              title={t.description}
+            >
+              {t.label}
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -741,6 +779,37 @@ export default function ResumePreview() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <OutreachPrepModal
+        open={outreachOpen}
+        onOpenChange={setOutreachOpen}
+        resume={content}
+        job={currentJob}
+        profile={candidateProfile}
+        match={currentMatch}
+      />
+
+      <AssistedApplyModal
+        open={assistedApplyOpen}
+        onOpenChange={setAssistedApplyOpen}
+        profile={candidateProfile}
+        resume={content}
+        job={currentJob}
+        coverLetter={coverLetter}
+        onMarkApplied={async () => {
+          try {
+            await addApplication({
+              companyName: currentJob?.company || 'Target Company',
+              jobTitle: currentJob?.title || 'Target Role',
+              jobUrl: currentJob?.url || null,
+            });
+            toast({ title: 'Application logged to pipeline' });
+            setAssistedApplyOpen(false);
+          } catch {
+            toast({ title: 'Opened posting', description: 'Sign in with Google to save applications to your pipeline.' });
+          }
+        }}
+      />
     </div>
   );
 }

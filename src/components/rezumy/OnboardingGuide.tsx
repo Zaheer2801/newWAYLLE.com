@@ -1,47 +1,76 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronLeft, ChevronRight, Upload, Briefcase, Sparkles, Download } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Upload, Sliders, Sparkles, Receipt, HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-const steps = [
+export interface GuideStepAction {
+  label: string;
+  target: 'library' | 'configure' | 'feed' | 'receipts';
+}
+
+const GUIDE_STORAGE_KEY = 'waylle_onboarding_dismissed';
+
+const steps: Array<{
+  num: number;
+  title: string;
+  desc: string;
+  icon: typeof Upload;
+  action: GuideStepAction;
+}> = [
   {
     num: 1,
-    title: 'Upload Your Resume',
-    desc: 'Drag & drop or click the upload area below to add your existing resume. We support PDF and DOCX formats.',
+    title: 'Upload Your Base Resume',
+    desc: 'Add your PDF or DOCX in Resume Library once. Waylle parses your skills and keeps your real experience intact.',
     icon: Upload,
+    action: { label: 'Open Resume Library', target: 'library' },
   },
   {
     num: 2,
-    title: 'Add a Job Description',
-    desc: 'Click "Optimize for Job" and paste the job URL or description you\'re targeting. We scrape the details automatically.',
-    icon: Briefcase,
+    title: 'Pick Mode & Credits (45 Free to Start)',
+    desc: 'Start with 45 free credits (~3 full apps), then $5 = 1,000 credits. Turn on only what you want: Surgical (2 cr), AI Tailor (+6), Cover Letter (+4), Gmail Direct Send (+4).',
+    icon: Sliders,
+    action: { label: 'Open Mode & Credits', target: 'configure' },
   },
   {
     num: 3,
-    title: 'Review Suggestions',
-    desc: 'Your resume will be analyzed against the job posting with targeted improvements to boost your match score.',
+    title: 'Approve Matches & Autofill in 1 Click',
+    desc: 'Review your live Match Feed or paste any job URL, audit human voice cleanliness, and autofill ATS forms or send via Gmail (no drafts).',
     icon: Sparkles,
+    action: { label: 'View Match Feed', target: 'feed' },
   },
   {
     num: 4,
-    title: 'Download & Apply',
-    desc: 'Accept the suggestions, preview your tailored resume, and export it as PDF or DOCX. You\'re ready to apply!',
-    icon: Download,
+    title: 'Track Pipeline & Daily CSV Reports',
+    desc: 'Every application logs automatically to Receipts & Pipeline. Download or email your End-of-Day .csv report to Gmail anytime.',
+    icon: Receipt,
+    action: { label: 'Open Receipts & CSV', target: 'receipts' },
   },
 ];
 
-export default function OnboardingGuide() {
+interface OnboardingGuideProps {
+  forceOpen?: boolean;
+  onClose?: () => void;
+  onNavigate?: (target: GuideStepAction['target']) => void;
+}
+
+export default function OnboardingGuide({ forceOpen, onClose, onNavigate }: OnboardingGuideProps) {
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
 
   useEffect(() => {
-    const dismissed = localStorage.getItem('proudcv_onboarding_dismissed');
+    if (forceOpen) {
+      setVisible(true);
+      setStep(0);
+      return;
+    }
+    const dismissed = localStorage.getItem(GUIDE_STORAGE_KEY);
     if (!dismissed) setVisible(true);
-  }, []);
+  }, [forceOpen]);
 
   const dismiss = () => {
     setVisible(false);
-    localStorage.setItem('proudcv_onboarding_dismissed', 'true');
+    localStorage.setItem(GUIDE_STORAGE_KEY, 'true');
+    onClose?.();
   };
 
   if (!visible) return null;
@@ -56,77 +85,100 @@ export default function OnboardingGuide() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
-          className="relative rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6"
+          className="relative rounded-2xl border border-[#7569DE]/30 bg-card p-5 shadow-sm"
         >
-          <button onClick={dismiss} className="absolute top-3 right-3 text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={dismiss}
+            aria-label="Close walkthrough"
+            className="absolute top-3.5 right-3.5 text-muted-foreground hover:text-foreground"
+          >
             <X className="h-4 w-4" />
           </button>
 
-          {/* Step indicator */}
-          <div className="flex items-center gap-1 mb-1">
-            <span className="text-xs font-semibold text-emerald-500 uppercase tracking-wider">
-              Step {current.num}/{steps.length}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#7569DE] uppercase tracking-wider">
+                <HelpCircle className="h-3.5 w-3.5" /> Quick Start · Step {current.num}/{steps.length}
+              </span>
+              <div className="flex gap-1.5 ml-2">
+                {steps.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Jump to step ${i + 1}`}
+                    onClick={() => setStep(i)}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      i === step ? 'w-6 bg-[#7569DE]' : i < step ? 'w-3 bg-[#9ECB45]' : 'w-3 bg-border'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
 
-          {/* Step dots */}
-          <div className="flex gap-1.5 mb-4">
-            {steps.map((_, i) => (
-              <div
-                key={i}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === step ? 'w-6 bg-emerald-500' : i < step ? 'w-3 bg-emerald-500/50' : 'w-3 bg-border'
-                }`}
-              />
-            ))}
-          </div>
-
-          {/* Content */}
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.2 }}
-              className="flex items-start gap-4"
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.18 }}
+              className="flex flex-col sm:flex-row sm:items-center gap-4"
             >
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20">
-                <Icon className="h-6 w-6 text-emerald-500" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#7569DE] text-white">
+                <Icon className="h-5 w-5" />
               </div>
-              <div>
-                <h3 className="text-lg font-semibold text-foreground">{current.title}</h3>
-                <p className="text-sm text-muted-foreground mt-1 max-w-lg">{current.desc}</p>
+              <div className="flex-1">
+                <h3 className="font-display text-base font-bold text-foreground">{current.title}</h3>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 max-w-2xl">{current.desc}</p>
               </div>
+              {onNavigate && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onNavigate(current.action.target)}
+                  className="shrink-0 text-xs border-[#7569DE]/40 text-[#7569DE] hover:bg-[#7569DE]/10"
+                >
+                  {current.action.label}
+                </Button>
+              )}
             </motion.div>
           </AnimatePresence>
 
-          {/* Navigation */}
-          <div className="flex items-center justify-between mt-5">
-            <button onClick={dismiss} className="text-xs text-muted-foreground hover:text-foreground">
-              Skip guide
+          <div className="flex items-center justify-between mt-4 pt-3 border-t border-border/60">
+            <button type="button" onClick={dismiss} className="text-xs text-muted-foreground hover:text-foreground">
+              Hide guide
             </button>
             <div className="flex gap-2">
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setStep((s) => s - 1)}
                 disabled={step === 0}
-                className="gap-1"
+                className="h-8 gap-1 text-xs"
               >
-                <ChevronLeft className="h-3.5 w-3.5" /> Previous
+                <ChevronLeft className="h-3.5 w-3.5" /> Back
               </Button>
               {step < steps.length - 1 ? (
                 <Button
+                  type="button"
                   size="sm"
                   onClick={() => setStep((s) => s + 1)}
-                  className="gap-1 bg-emerald-500 hover:bg-emerald-400"
+                  className="h-8 gap-1 text-xs bg-[#7569DE] hover:bg-[#6558d3] text-white"
                 >
                   Next <ChevronRight className="h-3.5 w-3.5" />
                 </Button>
               ) : (
-                <Button size="sm" onClick={dismiss} className="gap-1 bg-emerald-500 hover:bg-emerald-400">
-                  Get Started!
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={dismiss}
+                  className="h-8 gap-1 text-xs bg-[#9ECB45] hover:bg-[#8dbb38] text-slate-950 font-semibold"
+                >
+                  Got It!
                 </Button>
               )}
             </div>
