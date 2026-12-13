@@ -92,8 +92,20 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
       setGmailAuth(getStoredGoogleAuth(session.user.id));
       void fetchServerWallet(session.user.id).then(setWallet);
       void fetchServerFeatureToggles(session.user.id).then(setFeatureToggles);
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('payment') === 'success') {
+        void refetchSub();
+        toast({
+          title: 'Payment Successful!',
+          description: 'Your Waylle credit wallet and subscription limits have been updated.',
+        });
+        params.delete('payment');
+        const nextUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '');
+        window.history.replaceState(null, '', nextUrl);
+      }
     }
-  }, [session?.user?.id, fetchApplications, fetchHistory, fetchTrackedCompanies, fetchDiscoveredJobs]);
+  }, [session?.user?.id, fetchApplications, fetchHistory, fetchTrackedCompanies, fetchDiscoveredJobs, refetchSub, toast]);
 
   const handleUpdateToggles = (next: DashboardFeatureToggles) => {
     setFeatureToggles(next);
@@ -115,12 +127,26 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
     return true;
   };
 
-  const handleTopUp = (credits: number, label: string) => {
+  const handleTopUp = async (credits: number, label: string, packId = 'pack_1000') => {
     if (session?.user?.id && session.user.id !== 'local-dev-user-id') {
       toast({
-        title: 'Checkout Required for Account Top-Up',
-        description: 'Redirecting to verified payment checkout to add credits safely to your account.',
+        title: 'Opening Checkout...',
+        description: `Preparing secure Dodo Payments checkout for ${credits.toLocaleString()} credits.`,
       });
+      try {
+        const { data, error } = await supabase.functions.invoke('create-dodo-checkout', {
+          body: {
+            plan_id: packId,
+            return_url: window.location.origin + '/?payment=success',
+          },
+        });
+        if (!error && data?.checkout_url) {
+          window.location.href = data.checkout_url;
+          return;
+        }
+      } catch {
+        // Fallback to PricingDialog below
+      }
       setPricingOpen(true);
       return;
     }

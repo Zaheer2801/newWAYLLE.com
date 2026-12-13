@@ -94,7 +94,9 @@ export default function CandidateOnboardingModal({
         if (parsed.visa_status) setVisaStatus(parsed.visa_status);
         if (parsed.sponsorship_required !== undefined) setSponsorshipRequired(parsed.sponsorship_required);
         if (parsed.bio) setBio(parsed.bio);
-      } catch (e) {}
+      } catch {
+        // ignore invalid cached onboarding JSON
+      }
     }
   }, [session, open]);
 

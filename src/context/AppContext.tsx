@@ -195,7 +195,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (savedLocal) {
       try {
         loaded = { ...loaded, ...JSON.parse(savedLocal) };
-      } catch {}
+      } catch {
+        // ignore invalid cached profile JSON
+      }
     }
     if (savedAvatar) loaded.avatar_url = savedAvatar;
 

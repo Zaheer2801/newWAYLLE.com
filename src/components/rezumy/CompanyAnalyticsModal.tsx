@@ -125,7 +125,7 @@ export default function CompanyAnalyticsModal({
 
   // Filtered detailed records
   const filteredRecords = useMemo(() => {
-    let result = records.filter(r => {
+    const result = records.filter(r => {
       if (!searchTerm) return true;
       const q = searchTerm.toLowerCase();
       return (

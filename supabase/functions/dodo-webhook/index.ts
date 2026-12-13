@@ -5,10 +5,13 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const PLANS: Record<string, { resume_limit: number; amount: number }> = {
-  'plan_25': { resume_limit: 25, amount: 499 },
-  'plan_50': { resume_limit: 50, amount: 899 },
-  'plan_100': { resume_limit: 100, amount: 1399 },
+const PLANS: Record<string, { resume_limit: number; wallet_credits: number; amount: number; label: string }> = {
+  'pack_1000': { resume_limit: 65, wallet_credits: 1000, amount: 500, label: '$5 Starter Wallet (1,000 credits)' },
+  'pack_2200': { resume_limit: 140, wallet_credits: 2200, amount: 1000, label: '$10 Growth Wallet (2,200 credits)' },
+  'pack_5000': { resume_limit: 320, wallet_credits: 5000, amount: 2000, label: '$20 Power Wallet (5,000 credits)' },
+  'plan_25': { resume_limit: 25, wallet_credits: 1000, amount: 499, label: '25 Resumes / 1,000 Credits' },
+  'plan_50': { resume_limit: 50, wallet_credits: 2200, amount: 899, label: '50 Resumes / 2,200 Credits' },
+  'plan_100': { resume_limit: 100, wallet_credits: 5000, amount: 1399, label: '100 Resumes / 5,000 Credits' },
 }
 
 function base64Decode(b64: string): Uint8Array {
@@ -133,6 +136,17 @@ Deno.serve(async (req) => {
         return new Response(JSON.stringify({ error: 'Failed to update subscription' }), { status: 500, headers: corsHeaders })
       }
       const { previous_limit: previousLimit, new_limit: newLimit } = grantResult[0]
+
+      const { error: walletErr } = await adminSupabase.rpc('grant_waylle_credits', {
+        p_user_id: userId,
+        p_credits: plan.wallet_credits,
+        p_label: `Dodo Payment: ${plan.label}`,
+        p_action: 'topup',
+      })
+      if (walletErr) {
+        console.error('Failed to grant wallet credits:', walletErr)
+        return new Response(JSON.stringify({ error: 'Failed to update credit wallet' }), { status: 500, headers: corsHeaders })
+      }
 
       await adminSupabase.from('subscription_credit_log').insert({
         user_id: userId,

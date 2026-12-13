@@ -173,7 +173,7 @@ export default function PaymentsTab({ users }: PaymentsTabProps) {
   // Combined payment events timeline
   const combinedPayments = useMemo(() => {
     // Merge logs and paid subscriptions
-    let list: Array<{
+    const list: Array<{
       id: string;
       user_id: string;
       user_name: string;

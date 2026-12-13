@@ -243,7 +243,7 @@ export default function AdminPanel() {
   };
 
   const filtered = useMemo(() => {
-    let result = users.filter(u => {
+    const result = users.filter(u => {
       if (search) {
         const q = search.toLowerCase();
         if (!(u.display_id.toLowerCase().includes(q) || (u.full_name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q))) return false;

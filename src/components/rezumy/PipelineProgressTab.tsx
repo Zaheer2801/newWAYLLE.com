@@ -183,7 +183,9 @@ export default function PipelineProgressTab() {
     if (saved) {
       try {
         setCandidateProfile(JSON.parse(saved));
-      } catch (e) {}
+      } catch {
+        // ignore invalid cached profile JSON
+      }
     }
   }, [session]);
 

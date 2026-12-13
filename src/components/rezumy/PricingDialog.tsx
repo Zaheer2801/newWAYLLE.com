@@ -14,28 +14,28 @@ interface PricingDialogProps {
 
 const plans = [
   {
-    id: 'plan_25',
-    name: 'Premium',
-    priceUSD: '$4.99',
-    resumes: 25,
-    features: ['25 tailored resumes', 'Full history access', 'Excel export'],
+    id: 'pack_1000',
+    name: 'Starter Wallet',
+    priceUSD: '$5.00',
+    credits: 1000,
+    features: ['1,000 modular credits (~62–500 apps)', '2 cr base · +6 AI tailor · +4 Gmail send', 'Full history & Excel/CSV export'],
     popular: false,
   },
   {
-    id: 'plan_50',
-    name: 'Pro',
-    priceUSD: '$8.99',
-    resumes: 50,
-    features: ['50 tailored resumes', 'Full history access', 'Excel export', 'Priority support'],
-    popular: false,
-  },
-  {
-    id: 'plan_100',
-    name: 'Elite',
-    priceUSD: '$13.99',
-    resumes: 100,
-    features: ['100 tailored resumes', 'Full history access', 'Excel export', 'Priority support', 'Best value'],
+    id: 'pack_2200',
+    name: 'Growth Wallet',
+    priceUSD: '$10.00',
+    credits: 2200,
+    features: ['2,200 credits (+10% bonus)', 'Credits never expire', 'All AI & Direct Gmail features unlocked'],
     popular: true,
+  },
+  {
+    id: 'pack_5000',
+    name: 'Power Wallet',
+    priceUSD: '$20.00',
+    credits: 5000,
+    features: ['5,000 credits (+25% bonus)', '30+ applications/day ready', 'Priority support & full export suite'],
+    popular: false,
   },
 ];
 
@@ -79,10 +79,10 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
-            <Crown className="h-5 w-5 text-amber-500" /> Upgrade to Premium
+            <Crown className="h-5 w-5 text-amber-500" /> Top Up Waylle Credits
           </DialogTitle>
           <DialogDescription>
-            You've used all your free resumes. Choose a plan to continue tailoring resumes.
+            Pay only for enabled workflow features (from 2 credits per app). Credits never expire.
           </DialogDescription>
         </DialogHeader>
 
@@ -102,7 +102,7 @@ export default function PricingDialog({ open, onOpenChange, onSuccess }: Pricing
                 </Badge>
               )}
               <h3 className="text-lg font-bold text-foreground">{plan.name}</h3>
-              <p className="text-xs text-muted-foreground">{plan.resumes} resumes</p>
+              <p className="text-xs text-muted-foreground">{plan.credits.toLocaleString()} credits</p>
               <div className="mt-2">
                 <span className="text-3xl font-extrabold text-foreground">{plan.priceUSD}</span>
               </div>

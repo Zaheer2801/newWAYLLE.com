@@ -51,7 +51,9 @@ export default function CandidateProfileTab() {
       if (stored) {
         try {
           setActiveJob(JSON.parse(stored));
-        } catch (e) {}
+        } catch {
+          // ignore invalid cached job JSON
+        }
       }
     } else {
       setActiveJob(currentJob);

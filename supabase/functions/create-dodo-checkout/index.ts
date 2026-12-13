@@ -7,10 +7,13 @@ const corsHeaders = {
 
 const DODO_API_URL = 'https://live.dodopayments.com'
 
-const PLANS: Record<string, { amount: number; currency: string; resume_limit: number; label: string }> = {
-  'plan_25': { amount: 499, currency: 'USD', resume_limit: 25, label: '25 Resumes Pack' },
-  'plan_50': { amount: 899, currency: 'USD', resume_limit: 50, label: '50 Resumes Pack' },
-  'plan_100': { amount: 1399, currency: 'USD', resume_limit: 100, label: '100 Resumes Pack' },
+const PLANS: Record<string, { amount: number; currency: string; resume_limit: number; wallet_credits: number; label: string }> = {
+  'pack_1000': { amount: 500, currency: 'USD', resume_limit: 65, wallet_credits: 1000, label: '1,000 Credits Starter Wallet' },
+  'pack_2200': { amount: 1000, currency: 'USD', resume_limit: 140, wallet_credits: 2200, label: '2,200 Credits Growth Wallet (+10%)' },
+  'pack_5000': { amount: 2000, currency: 'USD', resume_limit: 320, wallet_credits: 5000, label: '5,000 Credits Power Wallet (+25%)' },
+  'plan_25': { amount: 499, currency: 'USD', resume_limit: 25, wallet_credits: 1000, label: '25 Resumes / 1,000 Credits' },
+  'plan_50': { amount: 899, currency: 'USD', resume_limit: 50, wallet_credits: 2200, label: '50 Resumes / 2,200 Credits' },
+  'plan_100': { amount: 1399, currency: 'USD', resume_limit: 100, wallet_credits: 5000, label: '100 Resumes / 5,000 Credits' },
 }
 
 Deno.serve(async (req) => {
@@ -49,8 +52,8 @@ Deno.serve(async (req) => {
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        name: `ProudCV - ${plan.label}`,
-        description: `${plan.resume_limit} AI-tailored resumes for ProudCV`,
+        name: `Waylle - ${plan.label}`,
+        description: `${plan.wallet_credits.toLocaleString()} Waylle workflow credits (${plan.resume_limit} tailored resumes)`,
         price: {
           currency: plan.currency,
           price: plan.amount,
@@ -77,7 +80,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         product_cart: [{ product_id: product.product_id, quantity: 1 }],
-        return_url: return_url || 'https://proudcv.com',
+        return_url: return_url || 'https://waylle.com/?payment=success',
         customer: {
           email: user.email,
           name: user.user_metadata?.full_name || user.email,

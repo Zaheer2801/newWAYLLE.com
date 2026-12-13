@@ -122,7 +122,16 @@ Deno.serve(async (req) => {
       amount_paid: 0,
     })
 
-    return new Response(JSON.stringify({ success: true, resumes_added: resumesToAdd }), {
+    if (resumesToAdd > 0) {
+      await admin.rpc('grant_waylle_credits', {
+        p_user_id: user.id,
+        p_credits: resumesToAdd * 16,
+        p_label: `Promo code ${normalizedCode} (+${(resumesToAdd * 16).toLocaleString()} credits)`,
+        p_action: 'topup',
+      })
+    }
+
+    return new Response(JSON.stringify({ success: true, resumes_added: resumesToAdd, credits_added: resumesToAdd * 16 }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   } catch (err) {

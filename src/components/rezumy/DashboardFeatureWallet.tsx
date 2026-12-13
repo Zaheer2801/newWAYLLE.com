@@ -36,7 +36,7 @@ interface DashboardFeatureWalletProps {
   onChangeIntensity: (mode: TailoringIntensity) => void;
   applyMode: 'review-diff' | 'cloud-auto-apply';
   onChangeApplyMode: (mode: 'review-diff' | 'cloud-auto-apply') => void;
-  onTopUp: (credits: number, label: string) => void;
+  onTopUp: (credits: number, label: string, packId?: string) => void;
   onSendEodReport: () => Promise<void> | void;
   sendingEod: boolean;
   gmailEmail: string | null;
@@ -385,7 +385,7 @@ export default function DashboardFeatureWallet({
                 <Button
                   className="w-full bg-[#7569DE] hover:bg-[#6558d3] text-white"
                   onClick={() => {
-                    onTopUp(pack.credits, `${pack.priceUSD} ${pack.label}`);
+                    onTopUp(pack.credits, `${pack.priceUSD} ${pack.label}`, pack.id);
                     onTopUpModalOpenChange(false);
                   }}
                 >

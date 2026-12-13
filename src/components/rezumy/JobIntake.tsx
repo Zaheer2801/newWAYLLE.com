@@ -65,7 +65,9 @@ export default function JobIntake() {
           const parsedJob = JSON.parse(stored);
           setParsed(parsedJob);
           setCurrentJob(parsedJob);
-        } catch (e) {}
+        } catch {
+          // ignore invalid cached job JSON
+        }
       }
     }
   }, []);
