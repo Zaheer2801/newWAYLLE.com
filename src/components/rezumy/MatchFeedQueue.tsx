@@ -123,7 +123,7 @@ interface MatchFeedQueueProps {
   onRestoreDismissed: () => void;
   onLogReceipt: (receipt: FeedReceipt, itemId: string) => void;
   featureToggles?: DashboardFeatureToggles;
-  onChargeCredits?: (amount: number, label: string) => boolean;
+  onChargeCredits?: (amount: number, label: string) => Promise<boolean> | boolean;
 }
 
 export default function MatchFeedQueue({
@@ -137,7 +137,7 @@ export default function MatchFeedQueue({
   onChargeCredits,
 }: MatchFeedQueueProps) {
   const {
-    discoveredJobs, trackedCompanies, resumes, candidateProfile,
+    session, discoveredJobs, trackedCompanies, resumes, candidateProfile,
     tailoringIntensity, setCurrentJob, runMatching, selectResume, generateOptimizations, setView, addApplication,
   } = useApp();
   const { toast } = useToast();
@@ -208,7 +208,7 @@ export default function MatchFeedQueue({
 
   const finalizeReceipt = async (item: FeedItem, score: number) => {
     if (onChargeCredits) {
-      const charged = onChargeCredits(
+      const charged = await onChargeCredits(
         activeCost.total,
         `${item.job.company} — ${item.job.title} (${featureToggles.gmailAutoSend ? 'Direct Gmail + ' : ''}${activeCost.total} cr)`
       );
@@ -216,7 +216,7 @@ export default function MatchFeedQueue({
     }
 
     if (featureToggles.gmailAutoSend) {
-      const googleAuth = getStoredGoogleAuth();
+      const googleAuth = getStoredGoogleAuth(session?.user?.id);
       if (googleAuth.token) {
         const res = await sendGmailApplication(
           {

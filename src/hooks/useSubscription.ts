@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { scopedKey } from '@/lib/localPrivacy';
 
 export interface Subscription {
   id: string;
@@ -20,7 +21,7 @@ export function useSubscription(userId: string | undefined) {
 
     if (userId === 'local-dev-user-id') {
       try {
-        const raw = localStorage.getItem('local_tailored_resumes');
+        const raw = localStorage.getItem(scopedKey('local_tailored_resumes', userId));
         const list = raw ? JSON.parse(raw) : [];
         setActualUsed(Array.isArray(list) ? list.length : 0);
       } catch {

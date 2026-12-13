@@ -1,4 +1,6 @@
 import { Application } from '@/types/resume';
+import { supabase } from '@/integrations/supabase/client';
+import { LOCAL_DEMO_USER_ID } from './localPrivacy';
 
 export const STARTER_FREE_CREDITS = 45; // ~3 full AI applications
 export const TOPUP_PACKS = [
@@ -259,4 +261,130 @@ export function buildDailyApplicationsCsv(
     totalCount: applications.length,
     dateStr,
   };
+}
+
+/**
+ * Fetches server-authoritative wallet balance and recent ledger entries for an
+ * authenticated Supabase user, falling back to local demo cache when offline/demo.
+ */
+export async function fetchServerWallet(userId: string): Promise<CreditWalletState> {
+  if (!userId || userId === LOCAL_DEMO_USER_ID) {
+    return loadWalletState(userId);
+  }
+  try {
+    const [{ data: walletRow, error: wErr }, { data: entries }] = await Promise.all([
+      (supabase as any)
+        .from('user_wallets')
+        .select('balance, total_spent, applications_run')
+        .eq('user_id', userId)
+        .maybeSingle(),
+      (supabase as any)
+        .from('credit_ledger_entries')
+        .select('id, action, delta, balance_after, label, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(40),
+    ]);
+
+    if (wErr || !walletRow) {
+      return loadWalletState(userId);
+    }
+
+    const mappedLedger: CreditLedgerEntry[] = Array.isArray(entries)
+      ? entries.map((e: any) => ({
+          id: String(e.id),
+          action: e.action,
+          delta: Number(e.delta),
+          balanceAfter: Number(e.balance_after),
+          label: String(e.label || ''),
+          createdAt: String(e.created_at),
+        }))
+      : [];
+
+    const state: CreditWalletState = {
+      balance: Number(walletRow.balance ?? STARTER_FREE_CREDITS),
+      totalSpent: Number(walletRow.total_spent ?? 0),
+      applicationsRun: Number(walletRow.applications_run ?? 0),
+      ledger: mappedLedger,
+    };
+    saveWalletState(userId, state);
+    return state;
+  } catch {
+    return loadWalletState(userId);
+  }
+}
+
+/**
+ * Deducts credits atomically in Postgres via spend_waylle_credits RPC when signed in,
+ * or in local demo storage when running local demo mode.
+ */
+export async function spendServerCredits(
+  userId: string | null | undefined,
+  amount: number,
+  action: CreditLedgerEntry['action'],
+  label: string,
+  countAsApplication = true
+): Promise<{ ok: boolean; state: CreditWalletState; error?: string }> {
+  if (!userId || userId === LOCAL_DEMO_USER_ID) {
+    return spendCredits(userId, amount, action, label, countAsApplication);
+  }
+  try {
+    const { data, error } = await (supabase as any).rpc('spend_waylle_credits', {
+      p_amount: amount,
+      p_action: action,
+      p_label: label,
+      p_increment_app: countAsApplication,
+    });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || !row) {
+      return spendCredits(userId, amount, action, label, countAsApplication);
+    }
+    const refreshed = await fetchServerWallet(userId);
+    if (!row.ok) {
+      return { ok: false, state: refreshed, error: row.error_message || 'Insufficient credits' };
+    }
+    return { ok: true, state: refreshed };
+  } catch {
+    return spendCredits(userId, amount, action, label, countAsApplication);
+  }
+}
+
+export async function saveServerFeatureToggles(userId: string | null | undefined, toggles: DashboardFeatureToggles): Promise<void> {
+  saveFeatureToggles(userId, toggles);
+  if (!userId || userId === LOCAL_DEMO_USER_ID) return;
+  try {
+    await (supabase as any)
+      .from('profiles')
+      .update({ feature_toggles: toggles, updated_at: new Date().toISOString() })
+      .eq('user_id', userId);
+  } catch {
+    // Local cache remains in sync if schema update is pending deployment
+  }
+}
+
+export async function fetchServerFeatureToggles(userId: string | null | undefined): Promise<DashboardFeatureToggles> {
+  const local = loadFeatureToggles(userId);
+  if (!userId || userId === LOCAL_DEMO_USER_ID) return local;
+  try {
+    const { data, error } = await (supabase as any)
+      .from('profiles')
+      .select('feature_toggles')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (!error && data?.feature_toggles) {
+      const merged: DashboardFeatureToggles = {
+        ...DEFAULT_FEATURE_TOGGLES,
+        ...data.feature_toggles,
+        autoReplyRules: {
+          ...DEFAULT_FEATURE_TOGGLES.autoReplyRules,
+          ...(data.feature_toggles.autoReplyRules || {}),
+        },
+      };
+      saveFeatureToggles(userId, merged);
+      return merged;
+    }
+  } catch {
+    // ignore if column not yet deployed
+  }
+  return local;
 }

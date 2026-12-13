@@ -29,10 +29,12 @@ import {
   CreditWalletState,
   DashboardFeatureToggles,
   FEATURE_CREDIT_COSTS,
+  fetchServerFeatureToggles,
+  fetchServerWallet,
   loadFeatureToggles,
   loadWalletState,
-  saveFeatureToggles,
-  spendCredits,
+  saveServerFeatureToggles,
+  spendServerCredits,
   topUpCredits,
 } from '@/lib/creditLedger';
 import { disconnectGoogleAuth, getStoredGoogleAuth, initiateGoogleOAuth } from '@/lib/googleOAuth';
@@ -69,7 +71,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   const [sendingEod, setSendingEod] = useState(false);
   const [wallet, setWallet] = useState<CreditWalletState>(() => loadWalletState(session?.user?.id));
   const [featureToggles, setFeatureToggles] = useState<DashboardFeatureToggles>(() => loadFeatureToggles(session?.user?.id));
-  const [gmailAuth, setGmailAuth] = useState(() => getStoredGoogleAuth());
+  const [gmailAuth, setGmailAuth] = useState(() => getStoredGoogleAuth(session?.user?.id));
   const [outreachTarget, setOutreachTarget] = useState<{ title: string; company: string } | null>(null);
 
   const [search, setSearch] = useState('');
@@ -87,18 +89,19 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
       fetchHistory();
       fetchTrackedCompanies();
       fetchDiscoveredJobs();
-      setWallet(loadWalletState(session.user.id));
-      setFeatureToggles(loadFeatureToggles(session.user.id));
+      setGmailAuth(getStoredGoogleAuth(session.user.id));
+      void fetchServerWallet(session.user.id).then(setWallet);
+      void fetchServerFeatureToggles(session.user.id).then(setFeatureToggles);
     }
   }, [session?.user?.id, fetchApplications, fetchHistory, fetchTrackedCompanies, fetchDiscoveredJobs]);
 
   const handleUpdateToggles = (next: DashboardFeatureToggles) => {
     setFeatureToggles(next);
-    saveFeatureToggles(session?.user?.id, next);
+    void saveServerFeatureToggles(session?.user?.id, next);
   };
 
-  const handleChargeCredits = (amount: number, label: string): boolean => {
-    const res = spendCredits(session?.user?.id, amount, 'apply', label, true);
+  const handleChargeCredits = async (amount: number, label: string): Promise<boolean> => {
+    const res = await spendServerCredits(session?.user?.id, amount, 'apply', label, true);
     setWallet(res.state);
     if (!res.ok) {
       toast({
@@ -113,6 +116,14 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   };
 
   const handleTopUp = (credits: number, label: string) => {
+    if (session?.user?.id && session.user.id !== 'local-dev-user-id') {
+      toast({
+        title: 'Checkout Required for Account Top-Up',
+        description: 'Redirecting to verified payment checkout to add credits safely to your account.',
+      });
+      setPricingOpen(true);
+      return;
+    }
     const next = topUpCredits(session?.user?.id, credits, label);
     setWallet(next);
     toast({
@@ -122,9 +133,9 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   };
 
   const handleConnectGmail = async () => {
-    const res = await initiateGoogleOAuth();
+    const res = await initiateGoogleOAuth(undefined, session?.user?.id);
     if (res.ok) {
-      setGmailAuth(getStoredGoogleAuth());
+      setGmailAuth(getStoredGoogleAuth(session?.user?.id));
       toast({
         title: 'Gmail Connected for Direct Send & EOD CSV',
         description: res.email ? `Connected as ${res.email}` : 'Ready to send directly via Gmail API.',
@@ -139,8 +150,8 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   };
 
   const handleDisconnectGmail = () => {
-    disconnectGoogleAuth();
-    setGmailAuth(getStoredGoogleAuth());
+    disconnectGoogleAuth(session?.user?.id);
+    setGmailAuth(getStoredGoogleAuth(session?.user?.id));
     toast({ title: 'Disconnected Gmail' });
   };
 
@@ -161,7 +172,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   };
 
   const handleSendEodReport = async () => {
-    const charge = spendCredits(
+    const charge = await spendServerCredits(
       session?.user?.id,
       FEATURE_CREDIT_COSTS.eodCsvReport,
       'eod_csv',

@@ -1,6 +1,7 @@
 /**
  * Google OAuth 2.0 Integration Helper
  */
+import { scopedKey } from './localPrivacy';
 
 // This app uses the OAuth 2.0 Implicit Flow (response_type=token) below,
 // which never requires a client secret. Do not add one here — a secret
@@ -20,9 +21,9 @@ export interface GoogleAuthStatus {
   email: string | null;
 }
 
-export function getStoredGoogleAuth(): GoogleAuthStatus {
-  const token = localStorage.getItem('google_oauth_token');
-  const email = localStorage.getItem('google_connected_email');
+export function getStoredGoogleAuth(userId?: string | null): GoogleAuthStatus {
+  const token = localStorage.getItem(scopedKey('waylle_google_oauth_token', userId));
+  const email = localStorage.getItem(scopedKey('waylle_google_connected_email', userId));
   return {
     isConnected: !!token,
     token: token || null,
@@ -30,14 +31,16 @@ export function getStoredGoogleAuth(): GoogleAuthStatus {
   };
 }
 
-export function saveGoogleAuth(token: string, email?: string) {
-  localStorage.setItem('google_oauth_token', token);
+export function saveGoogleAuth(token: string, email?: string, userId?: string | null) {
+  localStorage.setItem(scopedKey('waylle_google_oauth_token', userId), token);
   if (email) {
-    localStorage.setItem('google_connected_email', email);
+    localStorage.setItem(scopedKey('waylle_google_connected_email', userId), email);
   }
 }
 
-export function disconnectGoogleAuth() {
+export function disconnectGoogleAuth(userId?: string | null) {
+  localStorage.removeItem(scopedKey('waylle_google_oauth_token', userId));
+  localStorage.removeItem(scopedKey('waylle_google_connected_email', userId));
   localStorage.removeItem('google_oauth_token');
   localStorage.removeItem('google_connected_email');
 }
@@ -45,7 +48,10 @@ export function disconnectGoogleAuth() {
 /**
  * Initiates Google OAuth 2.0 Implicit Flow popup/redirect
  */
-export function initiateGoogleOAuth(customRedirectUri?: string): Promise<{ ok: boolean; token?: string; email?: string; error?: string }> {
+export function initiateGoogleOAuth(
+  customRedirectUri?: string,
+  userId?: string | null
+): Promise<{ ok: boolean; token?: string; email?: string; error?: string }> {
   return new Promise((resolve) => {
     if (!GOOGLE_CLIENT_ID) {
       resolve({ ok: false, error: 'Set VITE_GOOGLE_CLIENT_ID in .env to enable Google OAuth popup.' });
@@ -81,7 +87,7 @@ export function initiateGoogleOAuth(customRedirectUri?: string): Promise<{ ok: b
       try {
         if (popup.closed) {
           clearInterval(timer);
-          const currentStatus = getStoredGoogleAuth();
+          const currentStatus = getStoredGoogleAuth(userId);
           if (currentStatus.isConnected) {
             resolve({ ok: true, token: currentStatus.token!, email: currentStatus.email || undefined });
           } else {
@@ -113,7 +119,7 @@ export function initiateGoogleOAuth(customRedirectUri?: string): Promise<{ ok: b
               console.warn('Failed to fetch user email info:', e);
             }
 
-            saveGoogleAuth(accessToken, userEmail);
+            saveGoogleAuth(accessToken, userEmail, userId);
             resolve({ ok: true, token: accessToken, email: userEmail });
           } else {
             resolve({ ok: false, error: 'No access token returned from Google.' });
@@ -129,14 +135,14 @@ export function initiateGoogleOAuth(customRedirectUri?: string): Promise<{ ok: b
 /**
  * Handles incoming OAuth redirect hash if page is reloaded with access_token
  */
-export function handleOAuthRedirectHash(): boolean {
+export function handleOAuthRedirectHash(userId?: string | null): boolean {
   const hash = window.location.hash;
   // Strictly check that this is a Gmail OAuth token and NOT a Supabase Auth session
   if (hash && hash.includes('access_token=') && hash.includes('gmail')) {
     const params = new URLSearchParams(hash.replace(/^#/, ''));
     const accessToken = params.get('access_token');
     if (accessToken) {
-      saveGoogleAuth(accessToken);
+      saveGoogleAuth(accessToken, undefined, userId);
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       return true;
     }

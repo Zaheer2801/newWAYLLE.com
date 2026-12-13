@@ -11,9 +11,11 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { useApp } from '@/context/AppContext';
 import { supabase } from '@/integrations/supabase/client';
-import { User, Mail, Phone, Linkedin, Github, Globe, ShieldCheck, Briefcase, Sparkles, Save, CheckCircle2, Camera, ArrowLeft, SlidersHorizontal } from 'lucide-react';
+import { User, Mail, Phone, Linkedin, Github, Globe, ShieldCheck, Briefcase, Sparkles, Save, CheckCircle2, Camera, ArrowLeft, SlidersHorizontal, Download, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { CandidateProfile, JobDescription } from '@/types/resume';
 import CandidateOnboardingModal from '@/components/rezumy/CandidateOnboardingModal';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { clearUserBrowserSession, LOCAL_DEMO_USER_ID } from '@/lib/localPrivacy';
 
 const DEFAULT_PROFILE: CandidateProfile = {
   full_name: '',
@@ -32,11 +34,14 @@ const DEFAULT_PROFILE: CandidateProfile = {
 };
 
 export default function CandidateProfileTab() {
-  const { session, resumes, currentJob, setView, candidateProfile, updateCandidateProfile } = useApp();
+  const { session, resumes, historyRecords, trackedCompanies, applications, currentJob, setView, candidateProfile, updateCandidateProfile, signOut } = useApp();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   const [activeJob, setActiveJob] = useState<JobDescription | null>(currentJob || null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const profile = candidateProfile;
 
@@ -65,14 +70,28 @@ export default function CandidateProfileTab() {
     try {
       updateCandidateProfile(profile);
 
-      // Save to Supabase profiles if session exists
-      if (session?.user?.id) {
-        await (supabase as any).from('profiles').upsert({
-          user_id: session.user.id,
-          full_name: profile.full_name,
-          email: profile.email,
-          updated_at: new Date().toISOString(),
-        });
+      // Save full candidate profile to Supabase profiles if session exists
+      if (session?.user?.id && session.user.id !== LOCAL_DEMO_USER_ID) {
+        await (supabase as any).from('profiles').upsert(
+          {
+            user_id: session.user.id,
+            full_name: profile.full_name || '',
+            email: profile.email || '',
+            phone: profile.phone || '',
+            avatar_url: profile.avatar_url || '',
+            linkedin_url: profile.linkedin_url || '',
+            github_url: profile.github_url || '',
+            portfolio_url: profile.portfolio_url || '',
+            visa_status: profile.visa_status || 'us_citizen',
+            sponsorship_required: !!profile.sponsorship_required,
+            years_of_experience: Number(profile.years_of_experience) || 0,
+            current_location: profile.current_location || '',
+            target_job_title: profile.target_job_title || '',
+            bio: profile.bio || '',
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' }
+        );
       }
 
       toast({
@@ -500,6 +519,120 @@ export default function CandidateProfileTab() {
           <CheckCircle2 className="h-5 w-5" /> Save Candidate Profile
         </Button>
       </div>
+
+      {/* Section 5: Privacy & Account Data Controls */}
+      <Card className="border-border/80 bg-card/70">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-semibold flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#7569DE]" /> Privacy &amp; Customer Data Control
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Your resumes, profile fields, and Gmail tokens stay strictly isolated to your account. Export or permanently erase all stored data anytime.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              const bundle = {
+                exportedAt: new Date().toISOString(),
+                userId: session?.user?.id || 'local',
+                candidateProfile: profile,
+                resumes,
+                tailoredHistoryCount: historyRecords.length,
+                trackedCompanies,
+                applications,
+              };
+              const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `waylle-data-export-${new Date().toISOString().split('T')[0]}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              toast({ title: 'Customer data exported (JSON)' });
+            }}
+          >
+            <Download className="h-4 w-4" /> Export My Data (.json)
+          </Button>
+
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              setDeleteConfirmText('');
+              setDeleteDialogOpen(true);
+            }}
+          >
+            <Trash2 className="h-4 w-4" /> Delete Account &amp; All Data
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" /> Permanently Delete Account &amp; Data
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              This will permanently delete your Waylle profile, uploaded resume files, tailored history, tracked companies, credit wallet, and cached Gmail OAuth tokens. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="confirm-delete-input" className="text-xs">
+              Type <code className="font-mono font-bold text-destructive">DELETE</code> to confirm:
+            </Label>
+            <Input
+              id="confirm-delete-input"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              disabled={deletingAccount}
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDeleteDialogOpen(false)} disabled={deletingAccount}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={deleteConfirmText.trim() !== 'DELETE' || deletingAccount}
+              onClick={async () => {
+                setDeletingAccount(true);
+                try {
+                  if (session?.user?.id && session.user.id !== LOCAL_DEMO_USER_ID) {
+                    const { error } = await supabase.functions.invoke('delete-account', { body: {} });
+                    if (error) throw error;
+                  }
+                  clearUserBrowserSession(session?.user?.id);
+                  await signOut();
+                  setDeleteDialogOpen(false);
+                  toast({ title: 'Account & all stored data permanently deleted' });
+                } catch (err: any) {
+                  toast({
+                    title: 'Could not delete account remotely',
+                    description: err?.message || 'Cleared local browser data; verify Edge Function deployment.',
+                    variant: 'destructive',
+                  });
+                } finally {
+                  setDeletingAccount(false);
+                }
+              }}
+              className="gap-1.5"
+            >
+              {deletingAccount ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {deletingAccount ? 'Deleting...' : 'Delete Permanently'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <CandidateOnboardingModal open={onboardingOpen} onOpenChange={setOnboardingOpen} />
     </div>

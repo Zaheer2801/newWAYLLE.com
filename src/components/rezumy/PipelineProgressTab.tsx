@@ -49,7 +49,8 @@ import { buildLocalSuggestions } from '@/lib/localTailorFallback';
 import { calculateMatches } from '@/data/mockData';
 import { evaluateEligibility } from '@/components/rezumy/JobEligibilityModal';
 import { createGmailDraft, getFullResumeContent } from '@/lib/gmailDraftService';
-import { initiateGoogleOAuth, getStoredGoogleAuth, disconnectGoogleAuth, GOOGLE_CLIENT_ID } from '@/lib/googleOAuth';
+import { initiateGoogleOAuth, getStoredGoogleAuth, disconnectGoogleAuth, GOOGLE_CLIENT_ID, saveGoogleAuth } from '@/lib/googleOAuth';
+import { scopedKey } from '@/lib/localPrivacy';
 // jspdf is only needed at export-click time — dynamically imported inside
 // handleDownloadPDF below instead of loaded into the initial bundle.
 
@@ -141,12 +142,12 @@ export default function PipelineProgressTab() {
   const [isGeneratingCL, setIsGeneratingCL] = useState(false);
   const [copiedCL, setCopiedCL] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
-  const [googleToken, setGoogleToken] = useState(() => localStorage.getItem('google_oauth_token') || '');
-  const [googleEmail, setGoogleEmail] = useState(() => localStorage.getItem('google_connected_email') || '');
+  const [googleToken, setGoogleToken] = useState(() => getStoredGoogleAuth(session?.user?.id).token || '');
+  const [googleEmail, setGoogleEmail] = useState(() => getStoredGoogleAuth(session?.user?.id).email || '');
 
   const handleConnectGoogle = async () => {
     toast({ title: 'Connecting to Google OAuth...', description: 'Opening authorization popup.' });
-    const res = await initiateGoogleOAuth();
+    const res = await initiateGoogleOAuth(undefined, session?.user?.id);
     if (res.ok && res.token) {
       setGoogleToken(res.token);
       if (res.email) setGoogleEmail(res.email);
@@ -163,12 +164,18 @@ export default function PipelineProgressTab() {
     }
   };
 
+  useEffect(() => {
+    const auth = getStoredGoogleAuth(session?.user?.id);
+    setGoogleToken(auth.token || '');
+    setGoogleEmail(auth.email || '');
+  }, [session?.user?.id]);
+
   // Load candidate profile
   useEffect(() => {
     if (googleToken) {
-      localStorage.setItem('google_oauth_token', googleToken);
+      saveGoogleAuth(googleToken, googleEmail || undefined, session?.user?.id);
     }
-  }, [googleToken]);
+  }, [googleToken, googleEmail, session?.user?.id]);
 
   useEffect(() => {
     const userId = session?.user?.id || 'guest';
@@ -608,13 +615,14 @@ export default function PipelineProgressTab() {
     };
 
     try {
-      const existing = localStorage.getItem('local_tailored_resumes');
+      const localKey = scopedKey('local_tailored_resumes', session?.user?.id);
+      const existing = localStorage.getItem(localKey);
       const list = existing ? JSON.parse(existing) : [];
       const filtered = list.filter((r: any) => !(r.company === job.company && r.job_title === job.title));
       filtered.unshift(record);
-      localStorage.setItem('local_tailored_resumes', JSON.stringify(filtered));
+      localStorage.setItem(localKey, JSON.stringify(filtered));
     } catch (e) {
-      console.error('Failed to save local_tailored_resumes:', e);
+      console.error('Failed to save local tailored resumes:', e);
     }
 
     if (session?.user?.id) {
@@ -820,7 +828,7 @@ ${[candidateProfile?.phone, candidateProfile?.email, candidateProfile?.linkedin_
     const jobTitle = activePreviewItem.job.title;
     const company = activePreviewItem.job.company;
 
-    const storedToken = googleToken.trim() || localStorage.getItem('google_oauth_token') || undefined;
+    const storedToken = googleToken.trim() || getStoredGoogleAuth(session?.user?.id).token || undefined;
 
     if (storedToken) {
       toast({ title: 'Creating 100% Auto-Draft...', description: `Uploading PDF resume & cover letter directly into your Gmail Drafts folder.` });
@@ -1806,7 +1814,7 @@ ${[candidateProfile?.phone, candidateProfile?.email, candidateProfile?.linkedin_
                         value={googleToken}
                         onChange={(e) => {
                           setGoogleToken(e.target.value);
-                          localStorage.setItem('google_oauth_token', e.target.value);
+                          saveGoogleAuth(e.target.value, undefined, session?.user?.id);
                         }}
                         className="h-8 text-xs font-mono bg-background"
                       />
@@ -1817,7 +1825,7 @@ ${[candidateProfile?.phone, candidateProfile?.email, candidateProfile?.linkedin_
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          disconnectGoogleAuth();
+                          disconnectGoogleAuth(session?.user?.id);
                           setGoogleToken('');
                           setGoogleEmail('');
                           toast({ title: 'Disconnected Google Account' });

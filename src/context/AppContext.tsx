@@ -4,6 +4,7 @@ import { mockResumes, calculateMatches } from '@/data/mockData';
 import { buildLocalSuggestions } from '@/lib/localTailorFallback';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
+import { clearUserBrowserSession, LOCAL_DEMO_USER_ID, purgeLegacyUnscopedPii, scopedKey } from '@/lib/localPrivacy';
 import type { Session } from '@supabase/supabase-js';
 
 const DEFAULT_CANDIDATE_PROFILE: CandidateProfile = {
@@ -142,6 +143,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [applicationsLoading, setApplicationsLoading] = useState(false);
 
   const sessionUserId = session?.user?.id;
+  const prevUserIdRef = React.useRef<string | undefined>(undefined);
+
+  const syncCandidateProfileToDb = useCallback(async (userId: string, prof: CandidateProfile) => {
+    if (!userId || userId === LOCAL_DEMO_USER_ID) return;
+    try {
+      await (supabase as any).from('profiles').upsert(
+        {
+          user_id: userId,
+          full_name: prof.full_name || '',
+          email: prof.email || '',
+          phone: prof.phone || '',
+          avatar_url: prof.avatar_url || '',
+          linkedin_url: prof.linkedin_url || '',
+          github_url: prof.github_url || '',
+          portfolio_url: prof.portfolio_url || '',
+          visa_status: prof.visa_status || 'us_citizen',
+          sponsorship_required: !!prof.sponsorship_required,
+          years_of_experience: Number(prof.years_of_experience) || 0,
+          current_location: prof.current_location || '',
+          target_job_title: prof.target_job_title || '',
+          bio: prof.bio || '',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+    } catch (err) {
+      console.error('Failed to sync candidate profile to Supabase:', err);
+    }
+  }, []);
 
   const enterLocalSession = useCallback(() => {
     localStorage.setItem('proudcv_local_guest_session', 'true');
@@ -149,71 +179,102 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setView('dashboard');
   }, []);
 
-  // Load initial candidateProfile from localStorage / session
-  const reloadCandidateProfile = useCallback(() => {
-    const userId = sessionUserId || 'guest';
-    const savedLocal =
-      localStorage.getItem(`candidate_profile_${userId}`) ||
-      localStorage.getItem('candidate_profile_guest') ||
-      localStorage.getItem('candidate_profile');
+  // Load candidateProfile strictly scoped to the active user (plus DB profile when authenticated)
+  const reloadCandidateProfile = useCallback(async () => {
+    if (!sessionUserId) {
+      setCandidateProfileState(DEFAULT_CANDIDATE_PROFILE);
+      return;
+    }
+    const isDemo = sessionUserId === LOCAL_DEMO_USER_ID;
+    if (!isDemo) purgeLegacyUnscopedPii();
 
-    const savedAvatar =
-      localStorage.getItem(`candidate_avatar_${userId}`) ||
-      localStorage.getItem('candidate_avatar_guest') ||
-      localStorage.getItem('candidate_avatar');
+    const savedLocal = localStorage.getItem(`candidate_profile_${sessionUserId}`);
+    const savedAvatar = localStorage.getItem(`candidate_avatar_${sessionUserId}`);
 
-    let loaded: CandidateProfile = DEFAULT_CANDIDATE_PROFILE;
+    let loaded: CandidateProfile = { ...DEFAULT_CANDIDATE_PROFILE };
     if (savedLocal) {
       try {
         loaded = { ...loaded, ...JSON.parse(savedLocal) };
-      } catch (e) {}
+      } catch {}
     }
-    if (savedAvatar) {
-      loaded.avatar_url = savedAvatar;
+    if (savedAvatar) loaded.avatar_url = savedAvatar;
+
+    if (!isDemo) {
+      try {
+        const { data: dbProf } = await (supabase as any)
+          .from('profiles')
+          .select('full_name, email, phone, avatar_url, linkedin_url, github_url, portfolio_url, visa_status, sponsorship_required, years_of_experience, current_location, target_job_title, bio')
+          .eq('user_id', sessionUserId)
+          .maybeSingle();
+        if (dbProf) {
+          loaded = {
+            ...loaded,
+            full_name: dbProf.full_name || loaded.full_name,
+            email: dbProf.email || loaded.email,
+            phone: dbProf.phone ?? loaded.phone,
+            avatar_url: dbProf.avatar_url || loaded.avatar_url,
+            linkedin_url: dbProf.linkedin_url ?? loaded.linkedin_url,
+            github_url: dbProf.github_url ?? loaded.github_url,
+            portfolio_url: dbProf.portfolio_url ?? loaded.portfolio_url,
+            visa_status: dbProf.visa_status || loaded.visa_status,
+            sponsorship_required: typeof dbProf.sponsorship_required === 'boolean' ? dbProf.sponsorship_required : loaded.sponsorship_required,
+            years_of_experience: typeof dbProf.years_of_experience === 'number' ? dbProf.years_of_experience : loaded.years_of_experience,
+            current_location: dbProf.current_location ?? loaded.current_location,
+            target_job_title: dbProf.target_job_title ?? loaded.target_job_title,
+            bio: dbProf.bio ?? loaded.bio,
+          };
+          localStorage.setItem(`candidate_profile_${sessionUserId}`, JSON.stringify(loaded));
+        }
+      } catch {
+        // Fallback smoothly if schema columns aren't migrated yet
+      }
     }
-    if (!loaded.email && session?.user?.email) {
-      loaded.email = session.user.email;
-    }
-    if (!loaded.full_name && session?.user?.user_metadata?.full_name) {
-      loaded.full_name = session.user.user_metadata.full_name;
-    }
+
+    if (!loaded.email && session?.user?.email) loaded.email = session.user.email;
+    if (!loaded.full_name && session?.user?.user_metadata?.full_name) loaded.full_name = session.user.user_metadata.full_name;
     setCandidateProfileState(loaded);
   }, [sessionUserId, session?.user?.email, session?.user?.user_metadata?.full_name]);
 
   useEffect(() => {
+    if (prevUserIdRef.current && prevUserIdRef.current !== sessionUserId) {
+      setResumes([]);
+      setHistoryRecords([]);
+      setTrackedCompanies([]);
+      setDiscoveredJobs([]);
+      setApplications([]);
+      setJobPreferences(null);
+      setCandidateProfileState(DEFAULT_CANDIDATE_PROFILE);
+    }
+    prevUserIdRef.current = sessionUserId;
     reloadCandidateProfile();
-  }, [reloadCandidateProfile]);
+  }, [sessionUserId, reloadCandidateProfile]);
 
   const updateCandidateProfile = useCallback(
     (updater: CandidateProfile | ((prev: CandidateProfile) => CandidateProfile)) => {
       setCandidateProfileState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
-        const userId = sessionUserId || 'guest';
+        const userId = sessionUserId || LOCAL_DEMO_USER_ID;
 
         localStorage.setItem(`candidate_profile_${userId}`, JSON.stringify(next));
-        localStorage.setItem('candidate_profile_guest', JSON.stringify(next));
-        localStorage.setItem('candidate_profile', JSON.stringify(next));
-
         if (next.avatar_url) {
           localStorage.setItem(`candidate_avatar_${userId}`, next.avatar_url);
-          localStorage.setItem('candidate_avatar_guest', next.avatar_url);
-          localStorage.setItem('candidate_avatar', next.avatar_url);
           window.dispatchEvent(new Event('avatarUpdated'));
+        }
+        if (userId !== LOCAL_DEMO_USER_ID) {
+          void syncCandidateProfileToDb(userId, next);
         }
 
         window.dispatchEvent(new Event('candidateProfileUpdated'));
         return next;
       });
     },
-    [sessionUserId]
+    [sessionUserId, syncCandidateProfileToDb]
   );
 
-  // Helper for tracking deleted resume IDs & names so deleted resumes never reappear
+  // Helper for tracking deleted resume IDs & names scoped per user
   const getDeletedResumeIds = useCallback((): Set<string> => {
-    const userId = sessionUserId || 'guest';
-    const stored =
-      localStorage.getItem(`deleted_resume_ids_${userId}`) ||
-      localStorage.getItem('deleted_resume_ids');
+    const userId = sessionUserId || LOCAL_DEMO_USER_ID;
+    const stored = localStorage.getItem(`deleted_resume_ids_${userId}`);
     if (!stored) return new Set();
     try {
       const arr = JSON.parse(stored);
@@ -225,14 +286,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const markResumeDeletedLocally = useCallback(
     (id: string, filename?: string) => {
-      const userId = sessionUserId || 'guest';
+      const userId = sessionUserId || LOCAL_DEMO_USER_ID;
       const set = getDeletedResumeIds();
       set.add(id);
       if (filename) set.add(filename.trim().toLowerCase());
 
       const arr = Array.from(set);
       localStorage.setItem(`deleted_resume_ids_${userId}`, JSON.stringify(arr));
-      localStorage.setItem('deleted_resume_ids', JSON.stringify(arr));
     },
     [sessionUserId, getDeletedResumeIds]
   );
@@ -366,12 +426,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [resumes, sessionUserId]);
 
   const signOut = useCallback(async () => {
-    localStorage.removeItem('proudcv_local_guest_session');
+    const uid = sessionUserId;
     await logActivity('signed_out');
     await supabase.auth.signOut();
+    clearUserBrowserSession(uid);
+    setResumes([]);
+    setHistoryRecords([]);
+    setTrackedCompanies([]);
+    setDiscoveredJobs([]);
+    setApplications([]);
+    setJobPreferences(null);
+    setCandidateProfileState(DEFAULT_CANDIDATE_PROFILE);
     setSession(null);
     setView('home');
-  }, []);
+  }, [sessionUserId]);
 
   const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
   
@@ -402,8 +470,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // 3. Mark deleted in localStorage tracking set
       markResumeDeletedLocally(id, filename);
 
-      // 4. Clean up localStorage 'local_tailored_resumes'
-      const rawLocal = localStorage.getItem('local_tailored_resumes');
+      // 4. Clean up user-scoped local tailored resumes
+      const localKey = scopedKey('local_tailored_resumes', sessionUserId);
+      const rawLocal = localStorage.getItem(localKey);
       if (rawLocal) {
         try {
           const parsed = JSON.parse(rawLocal);
@@ -415,7 +484,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               if (filename && itemName === filename.trim().toLowerCase()) return false;
               return true;
             });
-            localStorage.setItem('local_tailored_resumes', JSON.stringify(filtered));
+            localStorage.setItem(localKey, JSON.stringify(filtered));
           }
         } catch (e) {
           console.error(e);
@@ -604,28 +673,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return !deletedIds.has(recKey) && !deletedIds.has(`history-${recKey}`) && !deletedIds.has(recName);
       });
 
-      // Merge local tailored resumes from localStorage
-      const local = localStorage.getItem('local_tailored_resumes');
-      if (local) {
-        try {
-          const parsed = JSON.parse(local);
-          if (Array.isArray(parsed)) {
-            const existingIds = new Set(allRecords.map((r) => r.id || `${r.company}_${r.job_title}`));
-            parsed.forEach((rec: any) => {
-              const recKey = rec.id ? String(rec.id) : `${rec.company}_${rec.job_title}`;
-              const recName = (rec.resume_name || rec.job_title || '').trim().toLowerCase();
+      // Merge local tailored resumes ONLY for local demo sessions (never across real customer logins)
+      if (sessionUserId === LOCAL_DEMO_USER_ID) {
+        const local = localStorage.getItem(scopedKey('local_tailored_resumes', sessionUserId));
+        if (local) {
+          try {
+            const parsed = JSON.parse(local);
+            if (Array.isArray(parsed)) {
+              const existingIds = new Set(allRecords.map((r) => r.id || `${r.company}_${r.job_title}`));
+              parsed.forEach((rec: any) => {
+                const recKey = rec.id ? String(rec.id) : `${rec.company}_${rec.job_title}`;
+                const recName = (rec.resume_name || rec.job_title || '').trim().toLowerCase();
 
-              if (deletedIds.has(recKey) || deletedIds.has(`history-${recKey}`) || deletedIds.has(recName)) {
-                return; // Skip permanently deleted resumes
-              }
+                if (deletedIds.has(recKey) || deletedIds.has(`history-${recKey}`) || deletedIds.has(recName)) {
+                  return;
+                }
 
-              if (!existingIds.has(recKey)) {
-                allRecords.push(rec);
-              }
-            });
+                if (!existingIds.has(recKey)) {
+                  allRecords.push(rec);
+                }
+              });
+            }
+          } catch (e) {
+            console.error('Failed to parse local tailored resumes:', e);
           }
-        } catch (e) {
-          console.error('Failed to parse local_tailored_resumes:', e);
         }
       }
 
@@ -662,10 +733,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         created_at: nowIso,
       };
       try {
-        const existingRaw = localStorage.getItem('local_tailored_resumes');
+        const localKey = scopedKey('local_tailored_resumes', sessionUserId);
+        const existingRaw = localStorage.getItem(localKey);
         const existing = existingRaw ? JSON.parse(existingRaw) : [];
         const updated = Array.isArray(existing) ? [localRecord, ...existing] : [localRecord];
-        localStorage.setItem('local_tailored_resumes', JSON.stringify(updated));
+        localStorage.setItem(localKey, JSON.stringify(updated));
         setHistoryRecords((prev) => [localRecord, ...prev]);
       } catch (err) {
         console.error('Failed to save tailored resume locally:', err);
@@ -700,7 +772,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTrackedCompaniesLoading(true);
     if (sessionUserId === 'local-dev-user-id') {
       try {
-        const raw = localStorage.getItem('local_tracked_companies');
+        const raw = localStorage.getItem(scopedKey('local_tracked_companies', sessionUserId));
         const parsed = raw ? JSON.parse(raw) : [];
         if (Array.isArray(parsed)) setTrackedCompanies(parsed);
       } catch {
@@ -737,7 +809,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       setTrackedCompanies((prev) => {
         const next = [localCompany, ...prev];
-        localStorage.setItem('local_tracked_companies', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_tracked_companies', sessionUserId), JSON.stringify(next));
         return next;
       });
       // Seed a matching role preview locally so Watchlist & Match Feed connect seamlessly
@@ -753,7 +825,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       setDiscoveredJobs((prev) => {
         const next = [localJob, ...prev];
-        localStorage.setItem('local_discovered_jobs', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_discovered_jobs', sessionUserId), JSON.stringify(next));
         return next;
       });
       return;
@@ -777,12 +849,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (sessionUserId === 'local-dev-user-id') {
       setTrackedCompanies((prev) => {
         const next = prev.filter((c) => c.id !== id);
-        localStorage.setItem('local_tracked_companies', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_tracked_companies', sessionUserId), JSON.stringify(next));
         return next;
       });
       setDiscoveredJobs((prev) => {
         const next = prev.filter((j) => j.tracked_company_id !== id);
-        localStorage.setItem('local_discovered_jobs', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_discovered_jobs', sessionUserId), JSON.stringify(next));
         return next;
       });
       return;
@@ -802,7 +874,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setJobPreferencesLoading(true);
     if (sessionUserId === 'local-dev-user-id') {
       try {
-        const raw = localStorage.getItem('local_job_preferences');
+        const raw = localStorage.getItem(scopedKey('local_job_preferences', sessionUserId));
         setJobPreferences(raw ? JSON.parse(raw) : null);
       } catch {
         setJobPreferences(null);
@@ -838,7 +910,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updated_at: nowIso,
         created_at: nowIso,
       };
-      localStorage.setItem('local_job_preferences', JSON.stringify(localPrefs));
+      localStorage.setItem(scopedKey('local_job_preferences', sessionUserId), JSON.stringify(localPrefs));
       setJobPreferences(localPrefs);
       return;
     }
@@ -866,7 +938,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDiscoveredJobsLoading(true);
     if (sessionUserId === 'local-dev-user-id') {
       try {
-        const raw = localStorage.getItem('local_discovered_jobs');
+        const raw = localStorage.getItem(scopedKey('local_discovered_jobs', sessionUserId));
         const parsed = raw ? JSON.parse(raw) : [];
         if (Array.isArray(parsed)) setDiscoveredJobs(parsed);
       } catch {
@@ -894,7 +966,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setApplicationsLoading(true);
     if (sessionUserId === 'local-dev-user-id') {
       try {
-        const raw = localStorage.getItem('local_applications');
+        const raw = localStorage.getItem(scopedKey('local_applications', sessionUserId));
         const parsed = raw ? JSON.parse(raw) : [];
         if (Array.isArray(parsed)) {
           const seen = new Set<string>();
@@ -967,7 +1039,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           };
           next = [localApp, ...prev];
         }
-        localStorage.setItem('local_applications', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_applications', sessionUserId), JSON.stringify(next));
         return next;
       });
       return;
@@ -1001,7 +1073,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ? { ...a, status, applied_at: status === 'applied' ? nowIso : a.applied_at, updated_at: nowIso }
             : a
         );
-        localStorage.setItem('local_applications', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_applications', sessionUserId), JSON.stringify(next));
         return next;
       });
       return;

@@ -101,6 +101,7 @@ export default function Index() {
   React.useEffect(() => {
     if (session?.user?.id) {
       const userId = session.user.id;
+      handleOAuthRedirectHash(userId);
       const saved = localStorage.getItem(`candidate_profile_${userId}`);
       const completed = localStorage.getItem(`candidate_onboarding_completed_${userId}`);
       if (!saved && !completed) {

@@ -13,6 +13,7 @@ import { useApp } from '@/context/AppContext';
 import { Application, ApplicationStatus } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { scopedKey } from '@/lib/localPrivacy';
 import AssistedApplyModal from './AssistedApplyModal';
 
 const STATUS_CONFIG: Record<ApplicationStatus, { label: string; className: string; borderAccent: string }> = {
@@ -62,7 +63,7 @@ export default function ApplicationPipeline() {
     try {
       if (isDemo) {
         const next = applications.map((a) => (a.id === id ? { ...a, notes: notesText, updated_at: new Date().toISOString() } : a));
-        localStorage.setItem('local_applications', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_applications', session?.user?.id), JSON.stringify(next));
       } else {
         const { error } = await (supabase as any).from('applications').update({ notes: notesText }).eq('id', id);
         if (error) throw error;
@@ -79,7 +80,7 @@ export default function ApplicationPipeline() {
     try {
       if (isDemo) {
         const next = applications.filter((a) => a.id !== id);
-        localStorage.setItem('local_applications', JSON.stringify(next));
+        localStorage.setItem(scopedKey('local_applications', session?.user?.id), JSON.stringify(next));
       } else {
         const { error } = await (supabase as any).from('applications').delete().eq('id', id);
         if (error) throw error;
@@ -103,7 +104,8 @@ export default function ApplicationPipeline() {
       });
       if (newApp.status !== 'saved' || newApp.notes.trim()) {
         if (isDemo) {
-          const raw = localStorage.getItem('local_applications');
+          const appsKey = scopedKey('local_applications', session?.user?.id);
+          const raw = localStorage.getItem(appsKey);
           const list = raw ? JSON.parse(raw) : [];
           if (Array.isArray(list) && list.length > 0) {
             list[0] = {
@@ -112,7 +114,7 @@ export default function ApplicationPipeline() {
               notes: newApp.notes.trim() || null,
               applied_at: newApp.status === 'applied' ? new Date().toISOString() : null,
             };
-            localStorage.setItem('local_applications', JSON.stringify(list));
+            localStorage.setItem(appsKey, JSON.stringify(list));
             await fetchApplications();
           }
         } else {
