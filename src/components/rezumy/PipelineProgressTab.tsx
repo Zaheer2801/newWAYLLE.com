@@ -48,7 +48,7 @@ import { proofreadResume, reorderForJob } from '@/lib/humanProofreader';
 import { buildLocalSuggestions } from '@/lib/localTailorFallback';
 import { calculateMatches } from '@/data/mockData';
 import { evaluateEligibility } from '@/components/rezumy/JobEligibilityModal';
-import { createGmailDraft, getFullResumeContent } from '@/lib/gmailDraftService';
+import { createGmailDraft, disconnectCloudGmail, getFullResumeContent } from '@/lib/gmailDraftService';
 import { initiateGoogleOAuth, getStoredGoogleAuth, disconnectGoogleAuth, GOOGLE_CLIENT_ID, saveGoogleAuth } from '@/lib/googleOAuth';
 import { scopedKey } from '@/lib/localPrivacy';
 // jspdf is only needed at export-click time — dynamically imported inside
@@ -372,30 +372,25 @@ export default function PipelineProgressTab() {
       setItems((prev) => prev.map((item) => (item.id === targetItem.id ? { ...item, status: 'extracting' } : item)));
 
       try {
-        let job: JobDescription;
-        if (session?.user?.id === 'local-dev-user-id') {
-          job = { ...parseJobLocally(targetItem.url), id: `job-${Date.now()}-${i}`, url: targetItem.url };
-        } else {
-          const { data, error, response } = await supabase.functions.invoke('extract-job', {
-            body: { url: targetItem.url },
-          });
+        const { data, error, response } = await supabase.functions.invoke('extract-job', {
+          body: { url: targetItem.url },
+        });
 
-          if (error || data?.error) {
-            throw new Error(data?.error || (await getFunctionErrorMessage(error, response)) || 'Scrape blocked');
-          }
-
-          job = {
-            id: `job-${Date.now()}-${i}`,
-            title: data.title || 'Extracted Role',
-            company: data.company || 'Company',
-            location: data.location || 'Remote',
-            requirements: data.requirements || [],
-            responsibilities: data.responsibilities || [],
-            skills: data.skills || [],
-            rawText: data.rawText || targetItem.url,
-            url: targetItem.url,
-          };
+        if (error || data?.error) {
+          throw new Error(data?.error || (await getFunctionErrorMessage(error, response)) || 'Scrape blocked');
         }
+
+        const job: JobDescription = {
+          id: `job-${Date.now()}-${i}`,
+          title: data.title || 'Extracted Role',
+          company: data.company || 'Company',
+          location: data.location || 'Remote',
+          requirements: data.requirements || [],
+          responsibilities: data.responsibilities || [],
+          skills: data.skills || [],
+          rawText: data.rawText || targetItem.url,
+          url: targetItem.url,
+        };
 
         const eligibility = computeEligibility(job);
 
@@ -445,22 +440,17 @@ export default function PipelineProgressTab() {
     setQueueProgress(50);
 
     try {
-      let job: JobDescription;
-      if (session?.user?.id === 'local-dev-user-id') {
-        job = { ...parseJobLocally(directJobText), id: `job-${Date.now()}`, rawText: directJobText };
-      } else {
-        const { data } = await supabase.functions.invoke('extract-job', { body: { text: directJobText } });
-        job = {
-          id: `job-${Date.now()}`,
-          title: data?.title || 'Target Job Position',
-          company: data?.company || 'Target Company',
-          location: data?.location || 'Remote',
-          requirements: data?.requirements || [],
-          responsibilities: data?.responsibilities || [],
-          skills: data?.skills || [],
-          rawText: directJobText,
-        };
-      }
+      const { data } = await supabase.functions.invoke('extract-job', { body: { text: directJobText } });
+      const job: JobDescription = {
+        id: `job-${Date.now()}`,
+        title: data?.title || 'Target Job Position',
+        company: data?.company || 'Target Company',
+        location: data?.location || 'Remote',
+        requirements: data?.requirements || [],
+        responsibilities: data?.responsibilities || [],
+        skills: data?.skills || [],
+        rawText: directJobText,
+      };
 
       const newItem: BatchJobItem = {
         id: `batch-${Date.now()}`,
@@ -513,28 +503,18 @@ export default function PipelineProgressTab() {
     setPasteLoading(true);
     try {
       const targetItem = items.find((it) => it.id === pasteModalItemId);
-      let job: JobDescription;
-      if (session?.user?.id === 'local-dev-user-id') {
-        job = {
-          ...parseJobLocally(manualText),
-          id: `job-${Date.now()}`,
-          rawText: manualText,
-          url: targetItem?.url,
-        };
-      } else {
-        const { data } = await supabase.functions.invoke('extract-job', { body: { text: manualText } });
-        job = {
-          id: `job-${Date.now()}`,
-          title: data?.title || 'Parsed Position',
-          company: data?.company || 'Target Company',
-          location: data?.location || 'Remote',
-          requirements: data?.requirements || [],
-          responsibilities: data?.responsibilities || [],
-          skills: data?.skills || [],
-          rawText: manualText,
-          url: targetItem?.url,
-        };
-      }
+      const { data } = await supabase.functions.invoke('extract-job', { body: { text: manualText } });
+      const job: JobDescription = {
+        id: `job-${Date.now()}`,
+        title: data?.title || 'Parsed Position',
+        company: data?.company || 'Target Company',
+        location: data?.location || 'Remote',
+        requirements: data?.requirements || [],
+        responsibilities: data?.responsibilities || [],
+        skills: data?.skills || [],
+        rawText: manualText,
+        url: targetItem?.url,
+      };
 
       setItems((prev) =>
         prev.map((item) =>
@@ -698,21 +678,16 @@ export default function PipelineProgressTab() {
       const masterResume = resumes.find((r) => r.id === selectedResumeId) || resumes[0];
       const masterContent: ResumeContent = getFullResumeContent(candidateProfile, targetItem.job, masterResume?.content);
 
-      let rawSuggestions: Array<{ section: string; experienceIndex?: number; bulletIndex?: number; suggestedText: string }> = [];
-      if (session?.user?.id === 'local-dev-user-id') {
-        rawSuggestions = buildLocalSuggestions(masterContent, targetItem.job, tailoringIntensity);
-      } else {
-        const { data, error } = await supabase.functions.invoke('optimize-resume', {
-          body: {
-            resume: masterContent,
-            job: targetItem.job,
-            intensity: tailoringIntensity,
-          },
-        });
-        rawSuggestions = !error && Array.isArray(data?.suggestions) && data.suggestions.length > 0
-          ? data.suggestions
-          : buildLocalSuggestions(masterContent, targetItem.job, tailoringIntensity);
-      }
+      const { data, error } = await supabase.functions.invoke('optimize-resume', {
+        body: {
+          resume: masterContent,
+          job: targetItem.job,
+          intensity: tailoringIntensity,
+        },
+      });
+      const rawSuggestions = !error && Array.isArray(data?.suggestions) && data.suggestions.length > 0
+        ? data.suggestions
+        : buildLocalSuggestions(masterContent, targetItem.job, tailoringIntensity);
 
       const { tailored: tailoredContent, score } = buildPolishedContent(masterContent, targetItem.job, rawSuggestions);
 
@@ -1828,6 +1803,7 @@ ${[candidateProfile?.phone, candidateProfile?.email, candidateProfile?.linkedin_
                         variant="outline"
                         onClick={() => {
                           disconnectGoogleAuth(session?.user?.id);
+                          void disconnectCloudGmail();
                           setGoogleToken('');
                           setGoogleEmail('');
                           toast({ title: 'Disconnected Google Account' });

@@ -1,10 +1,9 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
 import { Resume, ResumeContent, JobDescription, MatchResult, Suggestion, AppView, TailoredResumeRecord, TrackedCompany, DiscoveredJob, Application, ApplicationStatus, JobPreferences, CandidateProfile, TailoringIntensity } from '@/types/resume';
-import { mockResumes, calculateMatches } from '@/data/mockData';
-import { buildLocalSuggestions } from '@/lib/localTailorFallback';
+import { calculateMatches } from '@/data/mockData';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
-import { clearUserBrowserSession, LOCAL_DEMO_USER_ID, purgeLegacyUnscopedPii, scopedKey } from '@/lib/localPrivacy';
+import { clearUserBrowserSession, purgeLegacyUnscopedPii } from '@/lib/localPrivacy';
 import type { Session } from '@supabase/supabase-js';
 
 const DEFAULT_CANDIDATE_PROFILE: CandidateProfile = {
@@ -23,27 +22,14 @@ const DEFAULT_CANDIDATE_PROFILE: CandidateProfile = {
   bio: '',
 };
 
-const MOCK_LOCAL_SESSION: Session = {
-  access_token: 'mock-local-token',
-  refresh_token: 'mock-refresh-token',
-  expires_in: 3600,
-  token_type: 'bearer',
-  user: {
-    id: 'local-dev-user-id',
-    app_metadata: {},
-    user_metadata: { full_name: 'Demo Candidate' },
-    aud: 'authenticated',
-    created_at: new Date().toISOString(),
-    email: 'demo@waylle.com',
-  },
-};
-
 interface AppContextType {
   session: Session | null;
   sessionLoading: boolean;
   view: AppView;
   setView: (v: AppView) => void;
-  enterLocalSession: () => void;
+  onboardingCompleted: boolean;
+  profileLoaded: boolean;
+  completeOnboarding: () => Promise<void>;
   resumes: Resume[];
   addResume: (r: Resume) => void;
   deleteResume: (id: string) => void;
@@ -144,9 +130,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const sessionUserId = session?.user?.id;
   const prevUserIdRef = React.useRef<string | undefined>(undefined);
+  const [onboardingCompleted, setOnboardingCompleted] = useState(true);
+  const [profileLoaded, setProfileLoaded] = useState(false);
 
-  const syncCandidateProfileToDb = useCallback(async (userId: string, prof: CandidateProfile) => {
-    if (!userId || userId === LOCAL_DEMO_USER_ID) return;
+  const syncCandidateProfileToDb = useCallback(async (userId: string, prof: CandidateProfile, extra?: Record<string, any>) => {
+    if (!userId) return;
     try {
       await (supabase as any).from('profiles').upsert(
         {
@@ -165,6 +153,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           target_job_title: prof.target_job_title || '',
           bio: prof.bio || '',
           updated_at: new Date().toISOString(),
+          ...(extra || {}),
         },
         { onConflict: 'user_id' }
       );
@@ -173,68 +162,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const enterLocalSession = useCallback(() => {
-    localStorage.setItem('proudcv_local_guest_session', 'true');
-    setSession(MOCK_LOCAL_SESSION);
-    setView('dashboard');
-  }, []);
-
-  // Load candidateProfile strictly scoped to the active user (plus DB profile when authenticated)
+  // Load candidateProfile & onboarding status strictly from Supabase Cloud
   const reloadCandidateProfile = useCallback(async () => {
     if (!sessionUserId) {
       setCandidateProfileState(DEFAULT_CANDIDATE_PROFILE);
+      setOnboardingCompleted(true);
+      setProfileLoaded(false);
       return;
     }
-    const isDemo = sessionUserId === LOCAL_DEMO_USER_ID;
-    if (!isDemo) purgeLegacyUnscopedPii();
-
-    const savedLocal = localStorage.getItem(`candidate_profile_${sessionUserId}`);
-    const savedAvatar = localStorage.getItem(`candidate_avatar_${sessionUserId}`);
-
+    purgeLegacyUnscopedPii();
     let loaded: CandidateProfile = { ...DEFAULT_CANDIDATE_PROFILE };
-    if (savedLocal) {
-      try {
-        loaded = { ...loaded, ...JSON.parse(savedLocal) };
-      } catch {
-        // ignore invalid cached profile JSON
-      }
-    }
-    if (savedAvatar) loaded.avatar_url = savedAvatar;
+    let onboarded = false;
 
-    if (!isDemo) {
-      try {
-        const { data: dbProf } = await (supabase as any)
-          .from('profiles')
-          .select('full_name, email, phone, avatar_url, linkedin_url, github_url, portfolio_url, visa_status, sponsorship_required, years_of_experience, current_location, target_job_title, bio')
-          .eq('user_id', sessionUserId)
-          .maybeSingle();
-        if (dbProf) {
-          loaded = {
-            ...loaded,
-            full_name: dbProf.full_name || loaded.full_name,
-            email: dbProf.email || loaded.email,
-            phone: dbProf.phone ?? loaded.phone,
-            avatar_url: dbProf.avatar_url || loaded.avatar_url,
-            linkedin_url: dbProf.linkedin_url ?? loaded.linkedin_url,
-            github_url: dbProf.github_url ?? loaded.github_url,
-            portfolio_url: dbProf.portfolio_url ?? loaded.portfolio_url,
-            visa_status: dbProf.visa_status || loaded.visa_status,
-            sponsorship_required: typeof dbProf.sponsorship_required === 'boolean' ? dbProf.sponsorship_required : loaded.sponsorship_required,
-            years_of_experience: typeof dbProf.years_of_experience === 'number' ? dbProf.years_of_experience : loaded.years_of_experience,
-            current_location: dbProf.current_location ?? loaded.current_location,
-            target_job_title: dbProf.target_job_title ?? loaded.target_job_title,
-            bio: dbProf.bio ?? loaded.bio,
-          };
-          localStorage.setItem(`candidate_profile_${sessionUserId}`, JSON.stringify(loaded));
-        }
-      } catch {
-        // Fallback smoothly if schema columns aren't migrated yet
+    try {
+      const { data: dbProf } = await (supabase as any)
+        .from('profiles')
+        .select('full_name, email, phone, avatar_url, linkedin_url, github_url, portfolio_url, visa_status, sponsorship_required, years_of_experience, current_location, target_job_title, bio, onboarding_completed')
+        .eq('user_id', sessionUserId)
+        .maybeSingle();
+      if (dbProf) {
+        loaded = {
+          ...loaded,
+          full_name: dbProf.full_name || loaded.full_name,
+          email: dbProf.email || loaded.email,
+          phone: dbProf.phone ?? loaded.phone,
+          avatar_url: dbProf.avatar_url || loaded.avatar_url,
+          linkedin_url: dbProf.linkedin_url ?? loaded.linkedin_url,
+          github_url: dbProf.github_url ?? loaded.github_url,
+          portfolio_url: dbProf.portfolio_url ?? loaded.portfolio_url,
+          visa_status: dbProf.visa_status || loaded.visa_status,
+          sponsorship_required: typeof dbProf.sponsorship_required === 'boolean' ? dbProf.sponsorship_required : loaded.sponsorship_required,
+          years_of_experience: typeof dbProf.years_of_experience === 'number' ? dbProf.years_of_experience : loaded.years_of_experience,
+          current_location: dbProf.current_location ?? loaded.current_location,
+          target_job_title: dbProf.target_job_title ?? loaded.target_job_title,
+          bio: dbProf.bio ?? loaded.bio,
+        };
+        onboarded = Boolean(dbProf.onboarding_completed);
       }
+    } catch {
+      // Fallback if DB columns are pending migration
     }
 
     if (!loaded.email && session?.user?.email) loaded.email = session.user.email;
     if (!loaded.full_name && session?.user?.user_metadata?.full_name) loaded.full_name = session.user.user_metadata.full_name;
     setCandidateProfileState(loaded);
+    setOnboardingCompleted(onboarded);
+    setProfileLoaded(true);
   }, [sessionUserId, session?.user?.email, session?.user?.user_metadata?.full_name]);
 
   useEffect(() => {
@@ -248,24 +221,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCandidateProfileState(DEFAULT_CANDIDATE_PROFILE);
     }
     prevUserIdRef.current = sessionUserId;
-    reloadCandidateProfile();
+    void reloadCandidateProfile();
   }, [sessionUserId, reloadCandidateProfile]);
 
   const updateCandidateProfile = useCallback(
     (updater: CandidateProfile | ((prev: CandidateProfile) => CandidateProfile)) => {
       setCandidateProfileState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
-        const userId = sessionUserId || LOCAL_DEMO_USER_ID;
-
-        localStorage.setItem(`candidate_profile_${userId}`, JSON.stringify(next));
+        if (sessionUserId) {
+          void syncCandidateProfileToDb(sessionUserId, next);
+        }
         if (next.avatar_url) {
-          localStorage.setItem(`candidate_avatar_${userId}`, next.avatar_url);
           window.dispatchEvent(new Event('avatarUpdated'));
         }
-        if (userId !== LOCAL_DEMO_USER_ID) {
-          void syncCandidateProfileToDb(userId, next);
-        }
-
         window.dispatchEvent(new Event('candidateProfileUpdated'));
         return next;
       });
@@ -273,112 +241,87 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [sessionUserId, syncCandidateProfileToDb]
   );
 
-  // Helper for tracking deleted resume IDs & names scoped per user
-  const getDeletedResumeIds = useCallback((): Set<string> => {
-    const userId = sessionUserId || LOCAL_DEMO_USER_ID;
-    const stored = localStorage.getItem(`deleted_resume_ids_${userId}`);
-    if (!stored) return new Set();
+  const completeOnboarding = useCallback(async () => {
+    setOnboardingCompleted(true);
+    if (!sessionUserId) return;
     try {
-      const arr = JSON.parse(stored);
-      return new Set(Array.isArray(arr) ? arr : []);
-    } catch {
-      return new Set();
+      await (supabase as any)
+        .from('profiles')
+        .update({ onboarding_completed: true, updated_at: new Date().toISOString() })
+        .eq('user_id', sessionUserId);
+    } catch (err) {
+      console.error('Failed to persist onboarding completion:', err);
     }
   }, [sessionUserId]);
 
-  const markResumeDeletedLocally = useCallback(
-    (id: string, filename?: string) => {
-      const userId = sessionUserId || LOCAL_DEMO_USER_ID;
-      const set = getDeletedResumeIds();
-      set.add(id);
-      if (filename) set.add(filename.trim().toLowerCase());
-
-      const arr = Array.from(set);
-      localStorage.setItem(`deleted_resume_ids_${userId}`, JSON.stringify(arr));
-    },
-    [sessionUserId, getDeletedResumeIds]
-  );
-
-  // Load resumes from tailored_resumes history
-  const loadResumesFromHistory = useCallback(async () => {
+  // Load base resumes from user_resumes and legacy tailored_resumes in Supabase Cloud
+  const loadCloudResumes = useCallback(async () => {
     try {
       const { data: { session: currentSession } } = await supabase.auth.getSession();
       if (!currentSession) return;
 
-      const deletedIds = getDeletedResumeIds();
+      const [{ data: baseRows }, { data: historyRows }] = await Promise.all([
+        (supabase as any)
+          .from('user_resumes')
+          .select('id, display_name, file_name, parsed_content, created_at, updated_at')
+          .eq('user_id', currentSession.user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('tailored_resumes')
+          .select('id, resume_name, resume_content, tailored_date')
+          .eq('user_id', currentSession.user.id)
+          .order('tailored_date', { ascending: false }),
+      ]);
 
-      const { data, error } = await supabase.from('tailored_resumes')
-        .select('id, resume_name, candidate_name, resume_content, tailored_date')
-        .eq('user_id', currentSession.user.id)
-        .order('tailored_date', { ascending: false });
-      if (error || !data) {
-        console.error('Failed to load resumes from history:', error);
-        return;
+      const merged: Resume[] = [];
+      const seenNames = new Set<string>();
+
+      for (const row of baseRows || []) {
+        if (!row.parsed_content) continue;
+        const name = row.display_name || row.file_name || 'Untitled Resume';
+        seenNames.add(name.trim().toLowerCase());
+        merged.push({
+          id: String(row.id),
+          filename: name,
+          uploadDate: new Date(row.created_at).toISOString().split('T')[0],
+          fileSize: 'Cloud',
+          lastModified: new Date(row.updated_at || row.created_at).toISOString().split('T')[0],
+          content: row.parsed_content as ResumeContent,
+        });
       }
 
-      // Deduplicate by resume_name & filter out deleted resumes
-      const seen = new Set<string>();
-      const uniqueResumes: Resume[] = [];
-      for (const record of data) {
+      for (const record of historyRows || []) {
         if (!record.resume_content) continue;
-        const key = (record.resume_name || '').trim().toLowerCase();
-        const recordId = `history-${record.id}`;
-
-        if (deletedIds.has(recordId) || deletedIds.has(record.id) || deletedIds.has(key)) {
-          continue; // Skip permanently deleted resumes
-        }
-
-        if (seen.has(key)) continue;
-        seen.add(key);
-        uniqueResumes.push({
-          id: recordId,
-          filename: record.resume_name || 'Untitled Resume',
+        const name = record.resume_name || 'Untitled Resume';
+        const key = name.trim().toLowerCase();
+        if (seenNames.has(key)) continue;
+        seenNames.add(key);
+        merged.push({
+          id: `history-${record.id}`,
+          filename: name,
           uploadDate: new Date(record.tailored_date).toISOString().split('T')[0],
-          fileSize: '—',
+          fileSize: 'Cloud',
           lastModified: new Date(record.tailored_date).toISOString().split('T')[0],
           content: record.resume_content as unknown as ResumeContent,
         });
       }
 
-      setResumes((prev) => {
-        const validPrev = prev.filter(r => !deletedIds.has(r.id) && !deletedIds.has(r.filename.trim().toLowerCase()));
-        const existingIds = new Set(validPrev.map((r) => r.id));
-        const newOnes = uniqueResumes.filter((r) => !existingIds.has(r.id));
-        return [...validPrev, ...newOnes];
-      });
+      setResumes(merged);
     } catch (err) {
-      console.error('Failed to load resumes from history:', err);
+      console.error('Failed to load cloud resumes:', err);
     }
-  }, [getDeletedResumeIds]);
+  }, []);
 
-  // Session management
+  // Cloud-only Supabase Auth session management (no offline local guest fallback)
   useEffect(() => {
-    const isLocalGuest = localStorage.getItem('proudcv_local_guest_session') === 'true';
-    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
-      if (currentSession) {
-        setSession(currentSession);
-        setSessionLoading(false);
-        logActivity('signed_in');
-      } else if (isLocalGuest || isLocalhost) {
-        setSession(MOCK_LOCAL_SESSION);
-        setSessionLoading(false);
-      } else {
-        setSession(null);
-        setSessionLoading(false);
-      }
+      setSession(currentSession || null);
+      setSessionLoading(false);
+      if (currentSession) logActivity('signed_in');
     });
 
     supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-      if (currentSession) {
-        setSession(currentSession);
-      } else if (isLocalGuest || isLocalhost) {
-        localStorage.setItem('proudcv_local_guest_session', 'true');
-        setSession(MOCK_LOCAL_SESSION);
-      } else {
-        setSession(null);
-      }
+      setSession(currentSession || null);
       setSessionLoading(false);
     });
 
@@ -387,45 +330,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!sessionUserId) return;
-    const isDemo = sessionUserId === 'local-dev-user-id';
-    const storageKey = `proudcv_resumes_${sessionUserId}`;
-    const savedRaw = localStorage.getItem(storageKey);
-    const deletedIds = getDeletedResumeIds();
-
-    if (savedRaw) {
-      try {
-        const parsed = JSON.parse(savedRaw);
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter(
-            (r: Resume) => !deletedIds.has(r.id) && !deletedIds.has((r.filename || '').trim().toLowerCase())
-          );
-          setResumes(valid);
-        }
-      } catch {
-        // ignore invalid local cache
-      }
-    } else if (isDemo) {
-      const starter = mockResumes.slice(0, 2).filter(
-        (r) => !deletedIds.has(r.id) && !deletedIds.has(r.filename.trim().toLowerCase())
-      );
-      if (starter.length > 0) {
-        setResumes(starter);
-      }
-    }
-
-    if (!isDemo) {
-      loadResumesFromHistory();
-    }
-  }, [sessionUserId, loadResumesFromHistory, getDeletedResumeIds]);
-
-  useEffect(() => {
-    if (!sessionUserId) return;
-    try {
-      localStorage.setItem(`proudcv_resumes_${sessionUserId}`, JSON.stringify(resumes));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [resumes, sessionUserId]);
+    void loadCloudResumes();
+  }, [sessionUserId, loadCloudResumes]);
 
   const signOut = useCallback(async () => {
     const uid = sessionUserId;
@@ -439,17 +345,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setApplications([]);
     setJobPreferences(null);
     setCandidateProfileState(DEFAULT_CANDIDATE_PROFILE);
+    setOnboardingCompleted(true);
+    setProfileLoaded(false);
     setSession(null);
     setView('home');
   }, [sessionUserId]);
 
-  const addResume = useCallback((r: Resume) => setResumes((prev) => [...prev, r]), []);
-  
+  const persistResumeToCloud = useCallback(async (resume: Resume): Promise<string> => {
+    if (!sessionUserId) return resume.id;
+    try {
+      const { data, error } = await (supabase as any)
+        .from('user_resumes')
+        .insert({
+          user_id: sessionUserId,
+          file_name: `${resume.filename}.json`,
+          display_name: resume.filename,
+          file_path: `${sessionUserId}/${Date.now()}-${resume.filename}.json`,
+          parsed_content: resume.content,
+        })
+        .select('id')
+        .single();
+      if (!error && data?.id) return String(data.id);
+    } catch (err) {
+      console.error('Failed to persist resume to Supabase:', err);
+    }
+    return resume.id;
+  }, [sessionUserId]);
+
+  const addResume = useCallback((r: Resume) => {
+    setResumes((prev) => [r, ...prev]);
+    void persistResumeToCloud(r).then((dbId) => {
+      if (dbId !== r.id) {
+        setResumes((prev) => prev.map((item) => (item.id === r.id ? { ...item, id: dbId } : item)));
+      }
+    });
+  }, [persistResumeToCloud]);
+
   const deleteResume = useCallback(
     async (id: string) => {
       let filename: string | undefined;
-
-      // 1. Remove from React resumes state
       setResumes((prev) => {
         const target = prev.find((r) => r.id === id);
         filename = target?.filename;
@@ -457,8 +391,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
 
       const rawDbId = id.replace(/^history-/, '');
-
-      // 2. Remove from React historyRecords state
       setHistoryRecords((prev) =>
         prev.filter((h) => {
           const hId = h.id ? String(h.id) : '';
@@ -469,35 +401,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
       );
 
-      // 3. Mark deleted in localStorage tracking set
-      markResumeDeletedLocally(id, filename);
-
-      // 4. Clean up user-scoped local tailored resumes
-      const localKey = scopedKey('local_tailored_resumes', sessionUserId);
-      const rawLocal = localStorage.getItem(localKey);
-      if (rawLocal) {
-        try {
-          const parsed = JSON.parse(rawLocal);
-          if (Array.isArray(parsed)) {
-            const filtered = parsed.filter((item: any) => {
-              const itemKey = item.id ? String(item.id) : `${item.company}_${item.job_title}`;
-              const itemName = (item.resume_name || item.job_title || '').trim().toLowerCase();
-              if (itemKey === id || itemKey === rawDbId || `history-${itemKey}` === id) return false;
-              if (filename && itemName === filename.trim().toLowerCase()) return false;
-              return true;
-            });
-            localStorage.setItem(localKey, JSON.stringify(filtered));
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      }
-
-      // 5. Delete from Supabase table if session exists
       if (session?.user?.id) {
         try {
-          if (rawDbId) {
-            await (supabase as any).from('tailored_resumes').delete().eq('id', rawDbId);
+          if (!id.startsWith('history-') && !id.startsWith('resume-')) {
+            await (supabase as any).from('user_resumes').delete().eq('id', id).eq('user_id', session.user.id);
+          }
+          if (rawDbId && (id.startsWith('history-') || !id.startsWith('resume-'))) {
+            await (supabase as any).from('tailored_resumes').delete().eq('id', rawDbId).eq('user_id', session.user.id);
           }
           if (filename) {
             await (supabase as any)
@@ -513,11 +423,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       logActivity('resume_deleted', { resumeId: id, filename });
     },
-    [session, markResumeDeletedLocally]
+    [session]
   );
   const renameResume = useCallback((id: string, name: string) => {
     setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, filename: name } : r)));
-  }, []);
+    if (sessionUserId && !id.startsWith('history-') && !id.startsWith('resume-')) {
+      void (supabase as any)
+        .from('user_resumes')
+        .update({ display_name: name, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('user_id', sessionUserId);
+    }
+  }, [sessionUserId]);
   const updateResumeContent = useCallback((id: string, content: ResumeContent) => {
     setResumes((prev) => {
       const next = prev.map((r) => (r.id === id ? { ...r, content } : r));
@@ -526,7 +443,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
-  }, [currentJob]);
+    if (sessionUserId && !id.startsWith('history-') && !id.startsWith('resume-')) {
+      void (supabase as any)
+        .from('user_resumes')
+        .update({ parsed_content: content, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('user_id', sessionUserId);
+    }
+  }, [currentJob, sessionUserId]);
 
   const setPendingResume = useCallback((filename: string, data: ResumeContent) => {
     setPendingResumeFilename(filename);
@@ -538,17 +462,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       id: `resume-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       filename: filename || 'Untitled Resume',
       uploadDate: new Date().toISOString().split('T')[0],
-      fileSize: '—',
+      fileSize: 'Cloud',
       lastModified: new Date().toISOString().split('T')[0],
       content: data,
     };
-    setResumes((prev) => [...prev, newResume]);
+    addResume(newResume);
     setSelectedResumeId(newResume.id);
     setPendingResumeData(null);
     setPendingResumeFilename('');
     setView(nextView);
     logActivity('resume_uploaded', { filename });
-  }, []);
+  }, [addResume]);
 
   const runMatching = useCallback((jobOverride?: JobDescription | null) => {
     const job = jobOverride ?? currentJob;
@@ -575,13 +499,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const resume = resumes.find((r) => r.id === targetResumeId);
     if (!resume || !targetJob) return { ok: false, error: 'No resume or job selected.' };
 
-    if (sessionUserId === 'local-dev-user-id') {
-      const localSugs = buildLocalSuggestions(resume.content, targetJob, mode);
-      setSuggestions(localSugs);
-      logActivity('optimization_run', { resumeId: targetResumeId, jobTitle: targetJob.title, intensity: mode, local: true });
-      return { ok: true };
-    }
-
     setIsAiLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('optimize-resume', {
@@ -602,7 +519,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsAiLoading(false);
     }
-  }, [resumes, selectedResumeId, currentJob, tailoringIntensity, sessionUserId]);
+  }, [resumes, selectedResumeId, currentJob, tailoringIntensity]);
 
   const acceptSuggestion = useCallback((id: string) => {
     setSuggestions((prev) => prev.map((s) => (s.id === id ? { ...s, status: 'accepted' as const } : s)));
@@ -642,7 +559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHistoryLoading(true);
     try {
       let allRecords: any[] = [];
-      if (session && sessionUserId !== 'local-dev-user-id') {
+      if (session) {
         let page = 0;
         const pageSize = 1000;
         let hasMore = true;
@@ -667,41 +584,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Filter out deleted resumes from Supabase history
-      const deletedIds = getDeletedResumeIds();
-      allRecords = allRecords.filter((rec: any) => {
-        const recKey = rec.id ? String(rec.id) : `${rec.company}_${rec.job_title}`;
-        const recName = (rec.resume_name || rec.job_title || '').trim().toLowerCase();
-        return !deletedIds.has(recKey) && !deletedIds.has(`history-${recKey}`) && !deletedIds.has(recName);
-      });
-
-      // Merge local tailored resumes ONLY for local demo sessions (never across real customer logins)
-      if (sessionUserId === LOCAL_DEMO_USER_ID) {
-        const local = localStorage.getItem(scopedKey('local_tailored_resumes', sessionUserId));
-        if (local) {
-          try {
-            const parsed = JSON.parse(local);
-            if (Array.isArray(parsed)) {
-              const existingIds = new Set(allRecords.map((r) => r.id || `${r.company}_${r.job_title}`));
-              parsed.forEach((rec: any) => {
-                const recKey = rec.id ? String(rec.id) : `${rec.company}_${rec.job_title}`;
-                const recName = (rec.resume_name || rec.job_title || '').trim().toLowerCase();
-
-                if (deletedIds.has(recKey) || deletedIds.has(`history-${recKey}`) || deletedIds.has(recName)) {
-                  return;
-                }
-
-                if (!existingIds.has(recKey)) {
-                  allRecords.push(rec);
-                }
-              });
-            }
-          } catch (e) {
-            console.error('Failed to parse local tailored resumes:', e);
-          }
-        }
-      }
-
       // Sort records by tailored_date descending
       allRecords.sort((a, b) => new Date(b.tailored_date || b.created_at || 0).getTime() - new Date(a.tailored_date || a.created_at || 0).getTime());
       setHistoryRecords(allRecords);
@@ -710,42 +592,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setHistoryLoading(false);
     }
-  }, [sessionUserId, getDeletedResumeIds]);
+  }, [session]);
 
   const saveTailoredResume = useCallback(async () => {
     if (!sessionUserId || !session) return;
     const resume = resumes.find((r) => r.id === selectedResumeId);
     if (!resume || !currentJob) return;
     const accepted = suggestions.filter((s) => s.status === 'accepted');
-
-    if (sessionUserId === 'local-dev-user-id') {
-      const nowIso = new Date().toISOString();
-      const localRecord: TailoredResumeRecord = {
-        id: `local-tailored-${Date.now()}`,
-        resume_name: resume.filename,
-        candidate_name: resume.content.name || null,
-        job_title: currentJob.title,
-        company: currentJob.company,
-        job_location: currentJob.location || null,
-        score: currentScore,
-        resume_content: resume.content,
-        job_description: currentJob,
-        accepted_suggestions: accepted,
-        tailored_date: nowIso,
-        created_at: nowIso,
-      };
-      try {
-        const localKey = scopedKey('local_tailored_resumes', sessionUserId);
-        const existingRaw = localStorage.getItem(localKey);
-        const existing = existingRaw ? JSON.parse(existingRaw) : [];
-        const updated = Array.isArray(existing) ? [localRecord, ...existing] : [localRecord];
-        localStorage.setItem(localKey, JSON.stringify(updated));
-        setHistoryRecords((prev) => [localRecord, ...prev]);
-      } catch (err) {
-        console.error('Failed to save tailored resume locally:', err);
-      }
-      return;
-    }
 
     try {
       await (supabase as any).from('tailored_resumes').insert({
@@ -772,18 +625,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const fetchTrackedCompanies = useCallback(async () => {
     if (!sessionUserId) return;
     setTrackedCompaniesLoading(true);
-    if (sessionUserId === 'local-dev-user-id') {
-      try {
-        const raw = localStorage.getItem(scopedKey('local_tracked_companies', sessionUserId));
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) setTrackedCompanies(parsed);
-      } catch {
-        setTrackedCompanies([]);
-      } finally {
-        setTrackedCompaniesLoading(false);
-      }
-      return;
-    }
     try {
       const { data, error } = await (supabase as any).from('tracked_companies')
         .select('*')
@@ -798,40 +639,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addTrackedCompany = useCallback(async (companyName: string, careerPageUrl: string) => {
     if (!sessionUserId || !session) return;
-    if (sessionUserId === 'local-dev-user-id') {
-      const nowIso = new Date().toISOString();
-      const companyId = `local-comp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const localCompany: TrackedCompany = {
-        id: companyId,
-        user_id: sessionUserId,
-        company_name: companyName,
-        career_page_url: careerPageUrl,
-        last_scraped_at: nowIso,
-        created_at: nowIso,
-      };
-      setTrackedCompanies((prev) => {
-        const next = [localCompany, ...prev];
-        localStorage.setItem(scopedKey('local_tracked_companies', sessionUserId), JSON.stringify(next));
-        return next;
-      });
-      // Seed a matching role preview locally so Watchlist & Match Feed connect seamlessly
-      const rolePrefix = jobPreferences?.target_roles?.[0] || 'Senior Software Engineer';
-      const localJob: DiscoveredJob = {
-        id: `local-job-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        tracked_company_id: companyId,
-        title: `${rolePrefix} — ${companyName}`,
-        url: careerPageUrl,
-        content_hash: companyId,
-        raw_text: `${rolePrefix} opening at ${companyName}.`,
-        first_seen_at: nowIso,
-      };
-      setDiscoveredJobs((prev) => {
-        const next = [localJob, ...prev];
-        localStorage.setItem(scopedKey('local_discovered_jobs', sessionUserId), JSON.stringify(next));
-        return next;
-      });
-      return;
-    }
     try {
       const { error } = await (supabase as any).from('tracked_companies').insert({
         user_id: session.user.id,
@@ -845,22 +652,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       console.error('Failed to add tracked company:', err);
       throw err;
     }
-  }, [sessionUserId, session, fetchTrackedCompanies, jobPreferences?.target_roles]);
+  }, [sessionUserId, session, fetchTrackedCompanies]);
 
   const deleteTrackedCompany = useCallback(async (id: string) => {
-    if (sessionUserId === 'local-dev-user-id') {
-      setTrackedCompanies((prev) => {
-        const next = prev.filter((c) => c.id !== id);
-        localStorage.setItem(scopedKey('local_tracked_companies', sessionUserId), JSON.stringify(next));
-        return next;
-      });
-      setDiscoveredJobs((prev) => {
-        const next = prev.filter((j) => j.tracked_company_id !== id);
-        localStorage.setItem(scopedKey('local_discovered_jobs', sessionUserId), JSON.stringify(next));
-        return next;
-      });
-      return;
-    }
     try {
       const { error } = await (supabase as any).from('tracked_companies').delete().eq('id', id);
       if (error) throw error;
@@ -868,23 +662,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error('Failed to delete tracked company:', err);
     }
-  }, [sessionUserId]);
+  }, []);
 
   // Job preferences (one-time profile that scopes discovery for every tracked company)
   const fetchJobPreferences = useCallback(async () => {
     if (!sessionUserId) return;
     setJobPreferencesLoading(true);
-    if (sessionUserId === 'local-dev-user-id') {
-      try {
-        const raw = localStorage.getItem(scopedKey('local_job_preferences', sessionUserId));
-        setJobPreferences(raw ? JSON.parse(raw) : null);
-      } catch {
-        setJobPreferences(null);
-      } finally {
-        setJobPreferencesLoading(false);
-      }
-      return;
-    }
     try {
       const { data, error } = await (supabase as any).from('job_preferences')
         .select('*')
@@ -899,23 +682,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const saveJobPreferences = useCallback(async (prefs: { targetRoles: string[]; experienceYears: number | null; employmentTypes: string[]; workAuthorization: string; locations: string[] }) => {
     if (!sessionUserId || !session) return;
-    if (sessionUserId === 'local-dev-user-id') {
-      const nowIso = new Date().toISOString();
-      const localPrefs: JobPreferences = {
-        id: 'local-prefs',
-        user_id: sessionUserId,
-        target_roles: prefs.targetRoles,
-        experience_years: prefs.experienceYears,
-        employment_types: prefs.employmentTypes as any,
-        work_authorization: prefs.workAuthorization as any,
-        locations: prefs.locations,
-        updated_at: nowIso,
-        created_at: nowIso,
-      };
-      localStorage.setItem(scopedKey('local_job_preferences', sessionUserId), JSON.stringify(localPrefs));
-      setJobPreferences(localPrefs);
-      return;
-    }
     try {
       const { error } = await (supabase as any).from('job_preferences').upsert({
         user_id: session.user.id,
@@ -938,18 +704,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const fetchDiscoveredJobs = useCallback(async () => {
     if (!sessionUserId) return;
     setDiscoveredJobsLoading(true);
-    if (sessionUserId === 'local-dev-user-id') {
-      try {
-        const raw = localStorage.getItem(scopedKey('local_discovered_jobs', sessionUserId));
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) setDiscoveredJobs(parsed);
-      } catch {
-        setDiscoveredJobs([]);
-      } finally {
-        setDiscoveredJobsLoading(false);
-      }
-      return;
-    }
     try {
       const { data, error } = await (supabase as any).from('discovered_jobs')
         .select('*')
@@ -966,27 +720,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const fetchApplications = useCallback(async () => {
     if (!sessionUserId) return;
     setApplicationsLoading(true);
-    if (sessionUserId === 'local-dev-user-id') {
-      try {
-        const raw = localStorage.getItem(scopedKey('local_applications', sessionUserId));
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) {
-          const seen = new Set<string>();
-          const deduped = parsed.filter((item: Application) => {
-            const key = `${(item.company_name || '').trim().toLowerCase()}::${(item.job_title || '').trim().toLowerCase()}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-          setApplications(deduped);
-        }
-      } catch {
-        setApplications([]);
-      } finally {
-        setApplicationsLoading(false);
-      }
-      return;
-    }
     try {
       const { data, error } = await (supabase as any).from('applications')
         .select('*')
@@ -1002,50 +735,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addApplication = useCallback(async (app: { discoveredJobId?: string | null; tailoredResumeId?: string | null; companyName: string; jobTitle: string; jobUrl?: string | null; initialStatus?: ApplicationStatus }) => {
     if (!sessionUserId || !session) return;
     const statusToUse: ApplicationStatus = app.initialStatus || 'saved';
-    if (sessionUserId === 'local-dev-user-id') {
-      const nowIso = new Date().toISOString();
-      const targetKey = `${app.companyName.trim().toLowerCase()}::${app.jobTitle.trim().toLowerCase()}`;
-      setApplications((prev) => {
-        const existingIdx = prev.findIndex(
-          (item) => `${item.company_name.trim().toLowerCase()}::${item.job_title.trim().toLowerCase()}` === targetKey
-        );
-        let next: Application[];
-        if (existingIdx >= 0) {
-          const existing = prev[existingIdx];
-          const nextStatus: ApplicationStatus =
-            statusToUse === 'applied' || existing.status === 'saved' ? statusToUse : existing.status;
-          const updated: Application = {
-            ...existing,
-            discovered_job_id: app.discoveredJobId ?? existing.discovered_job_id,
-            tailored_resume_id: app.tailoredResumeId ?? existing.tailored_resume_id,
-            job_url: app.jobUrl ?? existing.job_url,
-            status: nextStatus,
-            applied_at: nextStatus === 'applied' ? existing.applied_at || nowIso : existing.applied_at,
-            updated_at: nowIso,
-          };
-          next = [updated, ...prev.filter((_, i) => i !== existingIdx)];
-        } else {
-          const localApp: Application = {
-            id: `local-app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            user_id: sessionUserId,
-            discovered_job_id: app.discoveredJobId ?? null,
-            tailored_resume_id: app.tailoredResumeId ?? null,
-            company_name: app.companyName,
-            job_title: app.jobTitle,
-            job_url: app.jobUrl ?? null,
-            status: statusToUse,
-            applied_at: statusToUse === 'applied' ? nowIso : null,
-            notes: null,
-            updated_at: nowIso,
-            created_at: nowIso,
-          };
-          next = [localApp, ...prev];
-        }
-        localStorage.setItem(scopedKey('local_applications', sessionUserId), JSON.stringify(next));
-        return next;
-      });
-      return;
-    }
     try {
       const { error } = await (supabase as any).from('applications').insert({
         user_id: session.user.id,
@@ -1067,19 +756,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [sessionUserId, session, fetchApplications]);
 
   const updateApplicationStatus = useCallback(async (id: string, status: ApplicationStatus) => {
-    if (sessionUserId === 'local-dev-user-id') {
-      const nowIso = new Date().toISOString();
-      setApplications((prev) => {
-        const next = prev.map((a) =>
-          a.id === id
-            ? { ...a, status, applied_at: status === 'applied' ? nowIso : a.applied_at, updated_at: nowIso }
-            : a
-        );
-        localStorage.setItem(scopedKey('local_applications', sessionUserId), JSON.stringify(next));
-        return next;
-      });
-      return;
-    }
     try {
       const { error } = await (supabase as any).from('applications')
         .update({ status, applied_at: status === 'applied' ? new Date().toISOString() : undefined })
@@ -1090,12 +766,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error('Failed to update application status:', err);
     }
-  }, [sessionUserId]);
+  }, []);
 
   return (
     <AppContext.Provider
       value={{
-        session, sessionLoading, view, setView, enterLocalSession, resumes, addResume, deleteResume, renameResume, updateResumeContent,
+        session, sessionLoading, view, setView, onboardingCompleted, profileLoaded, completeOnboarding, resumes, addResume, deleteResume, renameResume, updateResumeContent,
         candidateProfile, updateCandidateProfile,
         currentJob, setCurrentJob, clearCurrentJob, matchResults, runMatching,
         selectedResumeId, selectResume, suggestions, setSuggestions,

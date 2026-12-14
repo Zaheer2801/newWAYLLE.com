@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { scopedKey } from '@/lib/localPrivacy';
 
 export interface Subscription {
   id: string;
@@ -18,19 +17,6 @@ export function useSubscription(userId: string | undefined) {
   const fetch = useCallback(async () => {
     if (!userId) { setLoading(false); return; }
     setLoading(true);
-
-    if (userId === 'local-dev-user-id') {
-      try {
-        const raw = localStorage.getItem(scopedKey('local_tailored_resumes', userId));
-        const list = raw ? JSON.parse(raw) : [];
-        setActualUsed(Array.isArray(list) ? list.length : 0);
-      } catch {
-        setActualUsed(0);
-      }
-      setSubscription({ id: 'local-free', plan: 'free', resume_limit: 5, resumes_used: 0, status: 'active' });
-      setLoading(false);
-      return;
-    }
 
     // Fetch subscription
     const { data } = await (supabase as any).from('subscriptions').select('*').eq('user_id', userId).single();

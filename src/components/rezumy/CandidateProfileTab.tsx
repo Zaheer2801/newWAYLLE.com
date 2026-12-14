@@ -15,7 +15,7 @@ import { User, Mail, Phone, Linkedin, Github, Globe, ShieldCheck, Briefcase, Spa
 import { CandidateProfile, JobDescription } from '@/types/resume';
 import CandidateOnboardingModal from '@/components/rezumy/CandidateOnboardingModal';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { clearUserBrowserSession, LOCAL_DEMO_USER_ID } from '@/lib/localPrivacy';
+import { clearUserBrowserSession } from '@/lib/localPrivacy';
 
 const DEFAULT_PROFILE: CandidateProfile = {
   full_name: '',
@@ -73,7 +73,7 @@ export default function CandidateProfileTab() {
       updateCandidateProfile(profile);
 
       // Save full candidate profile to Supabase profiles if session exists
-      if (session?.user?.id && session.user.id !== LOCAL_DEMO_USER_ID) {
+      if (session?.user?.id) {
         await (supabase as any).from('profiles').upsert(
           {
             user_id: session.user.id,
@@ -609,7 +609,7 @@ export default function CandidateProfileTab() {
               onClick={async () => {
                 setDeletingAccount(true);
                 try {
-                  if (session?.user?.id && session.user.id !== LOCAL_DEMO_USER_ID) {
+                  if (session?.user?.id) {
                     const { error } = await supabase.functions.invoke('delete-account', { body: {} });
                     if (error) throw error;
                   }

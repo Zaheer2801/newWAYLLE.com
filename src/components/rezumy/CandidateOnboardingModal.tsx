@@ -50,7 +50,7 @@ export default function CandidateOnboardingModal({
   onOpenChange,
   onComplete,
 }: CandidateOnboardingModalProps) {
-  const { session, resumes, addResume, setIsAiLoading, updateCandidateProfile } = useApp();
+  const { session, resumes, addResume, setIsAiLoading, updateCandidateProfile, completeOnboarding } = useApp();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -196,13 +196,12 @@ export default function CandidateOnboardingModal({
     }));
   };
 
-  const handleFinishOnboarding = () => {
-    const userId = session?.user?.id || 'guest';
-    localStorage.setItem(`candidate_onboarding_completed_${userId}`, 'true');
+  const handleFinishOnboarding = async () => {
     saveProfileData();
+    await completeOnboarding();
     toast({
       title: 'Welcome to Waylle!',
-      description: 'Your profile and preferences have been saved. Ready to tailor resumes.',
+      description: 'Your cloud profile and preferences have been saved.',
     });
     onOpenChange(false);
     if (onComplete) onComplete();

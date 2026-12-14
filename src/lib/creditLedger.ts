@@ -1,6 +1,5 @@
 import { Application } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
-import { LOCAL_DEMO_USER_ID } from './localPrivacy';
 
 export const STARTER_FREE_CREDITS = 45; // ~3 full AI applications
 export const TOPUP_PACKS = [
@@ -64,15 +63,19 @@ export const DEFAULT_FEATURE_TOGGLES: DashboardFeatureToggles = {
   },
 };
 
-function walletKey(userId?: string | null) {
-  return `waylle_credit_wallet_${userId || 'local-dev-user-id'}`;
-}
+export const EMPTY_WALLET_STATE: CreditWalletState = {
+  balance: 0,
+  totalSpent: 0,
+  applicationsRun: 0,
+  ledger: [],
+};
 
-function togglesKey(userId?: string | null) {
-  return `waylle_feature_toggles_${userId || 'local-dev-user-id'}`;
+function togglesKey(userId: string) {
+  return `waylle_feature_toggles_${userId}`;
 }
 
 export function loadFeatureToggles(userId?: string | null): DashboardFeatureToggles {
+  if (!userId) return DEFAULT_FEATURE_TOGGLES;
   try {
     const raw = localStorage.getItem(togglesKey(userId));
     if (!raw) return DEFAULT_FEATURE_TOGGLES;
@@ -91,40 +94,8 @@ export function loadFeatureToggles(userId?: string | null): DashboardFeatureTogg
 }
 
 export function saveFeatureToggles(userId: string | null | undefined, toggles: DashboardFeatureToggles) {
+  if (!userId) return;
   localStorage.setItem(togglesKey(userId), JSON.stringify(toggles));
-}
-
-export function loadWalletState(userId?: string | null): CreditWalletState {
-  try {
-    const raw = localStorage.getItem(walletKey(userId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed?.balance === 'number') return parsed as CreditWalletState;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  const initial: CreditWalletState = {
-    balance: STARTER_FREE_CREDITS,
-    totalSpent: 0,
-    applicationsRun: 0,
-    ledger: [
-      {
-        id: 'led-starter',
-        action: 'starter',
-        delta: STARTER_FREE_CREDITS,
-        balanceAfter: STARTER_FREE_CREDITS,
-        label: 'Free starter trial (~3 full applications)',
-        createdAt: new Date().toISOString(),
-      },
-    ],
-  };
-  saveWalletState(userId, initial);
-  return initial;
-}
-
-export function saveWalletState(userId: string | null | undefined, state: CreditWalletState) {
-  localStorage.setItem(walletKey(userId), JSON.stringify(state));
 }
 
 /**
@@ -154,65 +125,6 @@ export function computeApplicationCredits(
     total: items.reduce((sum, item) => sum + item.credits, 0),
     items,
   };
-}
-
-export function spendCredits(
-  userId: string | null | undefined,
-  amount: number,
-  action: CreditLedgerEntry['action'],
-  label: string,
-  countAsApplication = true
-): { ok: boolean; state: CreditWalletState; error?: string } {
-  const current = loadWalletState(userId);
-  if (amount <= 0) return { ok: true, state: current };
-  if (current.balance < amount) {
-    return {
-      ok: false,
-      state: current,
-      error: `Needs ${amount} credits (${current.balance} left). Top up $5 for 1,000 credits to continue.`,
-    };
-  }
-  const balanceAfter = current.balance - amount;
-  const entry: CreditLedgerEntry = {
-    id: `led-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    action,
-    delta: -amount,
-    balanceAfter,
-    label,
-    createdAt: new Date().toISOString(),
-  };
-  const next: CreditWalletState = {
-    balance: balanceAfter,
-    totalSpent: current.totalSpent + amount,
-    applicationsRun: current.applicationsRun + (countAsApplication ? 1 : 0),
-    ledger: [entry, ...current.ledger].slice(0, 40),
-  };
-  saveWalletState(userId, next);
-  return { ok: true, state: next };
-}
-
-export function topUpCredits(
-  userId: string | null | undefined,
-  credits: number,
-  packLabel: string
-): CreditWalletState {
-  const current = loadWalletState(userId);
-  const balanceAfter = current.balance + credits;
-  const entry: CreditLedgerEntry = {
-    id: `led-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    action: 'topup',
-    delta: credits,
-    balanceAfter,
-    label: `Top-up: ${packLabel} (+${credits.toLocaleString()} credits)`,
-    createdAt: new Date().toISOString(),
-  };
-  const next: CreditWalletState = {
-    ...current,
-    balance: balanceAfter,
-    ledger: [entry, ...current.ledger].slice(0, 40),
-  };
-  saveWalletState(userId, next);
-  return next;
 }
 
 function escapeCsvCell(val: string | number | null | undefined): string {
@@ -265,11 +177,11 @@ export function buildDailyApplicationsCsv(
 
 /**
  * Fetches server-authoritative wallet balance and recent ledger entries for an
- * authenticated Supabase user, falling back to local demo cache when offline/demo.
+ * authenticated Supabase user. Fails closed (empty wallet) when unauthenticated or unreachable.
  */
 export async function fetchServerWallet(userId: string): Promise<CreditWalletState> {
-  if (!userId || userId === LOCAL_DEMO_USER_ID) {
-    return loadWalletState(userId);
+  if (!userId) {
+    return EMPTY_WALLET_STATE;
   }
   try {
     const [{ data: walletRow, error: wErr }, { data: entries }] = await Promise.all([
@@ -287,7 +199,7 @@ export async function fetchServerWallet(userId: string): Promise<CreditWalletSta
     ]);
 
     if (wErr || !walletRow) {
-      return loadWalletState(userId);
+      return EMPTY_WALLET_STATE;
     }
 
     const mappedLedger: CreditLedgerEntry[] = Array.isArray(entries)
@@ -301,22 +213,20 @@ export async function fetchServerWallet(userId: string): Promise<CreditWalletSta
         }))
       : [];
 
-    const state: CreditWalletState = {
+    return {
       balance: Number(walletRow.balance ?? STARTER_FREE_CREDITS),
       totalSpent: Number(walletRow.total_spent ?? 0),
       applicationsRun: Number(walletRow.applications_run ?? 0),
       ledger: mappedLedger,
     };
-    saveWalletState(userId, state);
-    return state;
   } catch {
-    return loadWalletState(userId);
+    return EMPTY_WALLET_STATE;
   }
 }
 
 /**
- * Deducts credits atomically in Postgres via spend_waylle_credits RPC when signed in,
- * or in local demo storage when running local demo mode.
+ * Deducts credits atomically in Postgres via spend_waylle_credits RPC.
+ * Fails closed if unauthenticated or if the cloud RPC errors.
  */
 export async function spendServerCredits(
   userId: string | null | undefined,
@@ -325,8 +235,16 @@ export async function spendServerCredits(
   label: string,
   countAsApplication = true
 ): Promise<{ ok: boolean; state: CreditWalletState; error?: string }> {
-  if (!userId || userId === LOCAL_DEMO_USER_ID) {
-    return spendCredits(userId, amount, action, label, countAsApplication);
+  if (!userId) {
+    return {
+      ok: false,
+      state: EMPTY_WALLET_STATE,
+      error: 'Sign in with Google to use cloud credits.',
+    };
+  }
+  if (amount <= 0) {
+    const state = await fetchServerWallet(userId);
+    return { ok: true, state };
   }
   try {
     const { data, error } = await (supabase as any).rpc('spend_waylle_credits', {
@@ -337,7 +255,12 @@ export async function spendServerCredits(
     });
     const row = Array.isArray(data) ? data[0] : data;
     if (error || !row) {
-      return spendCredits(userId, amount, action, label, countAsApplication);
+      const current = await fetchServerWallet(userId);
+      return {
+        ok: false,
+        state: current,
+        error: error?.message || 'Cloud credit deduction failed. Please try again.',
+      };
     }
     const refreshed = await fetchServerWallet(userId);
     if (!row.ok) {
@@ -345,26 +268,30 @@ export async function spendServerCredits(
     }
     return { ok: true, state: refreshed };
   } catch {
-    return spendCredits(userId, amount, action, label, countAsApplication);
+    return {
+      ok: false,
+      state: EMPTY_WALLET_STATE,
+      error: 'Network error while verifying cloud credits.',
+    };
   }
 }
 
 export async function saveServerFeatureToggles(userId: string | null | undefined, toggles: DashboardFeatureToggles): Promise<void> {
+  if (!userId) return;
   saveFeatureToggles(userId, toggles);
-  if (!userId || userId === LOCAL_DEMO_USER_ID) return;
   try {
     await (supabase as any)
       .from('profiles')
       .update({ feature_toggles: toggles, updated_at: new Date().toISOString() })
       .eq('user_id', userId);
   } catch {
-    // Local cache remains in sync if schema update is pending deployment
+    // Cloud profile cache stays in sync when connectivity resumes
   }
 }
 
 export async function fetchServerFeatureToggles(userId: string | null | undefined): Promise<DashboardFeatureToggles> {
+  if (!userId) return DEFAULT_FEATURE_TOGGLES;
   const local = loadFeatureToggles(userId);
-  if (!userId || userId === LOCAL_DEMO_USER_ID) return local;
   try {
     const { data, error } = await (supabase as any)
       .from('profiles')
@@ -384,7 +311,7 @@ export async function fetchServerFeatureToggles(userId: string | null | undefine
       return merged;
     }
   } catch {
-    // ignore if column not yet deployed
+    // fallback to user-scoped UI preference cache if column unavailable
   }
   return local;
 }

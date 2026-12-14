@@ -11,7 +11,6 @@ import { useApp } from '@/context/AppContext';
 import { TailoredResumeRecord } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { scopedKey } from '@/lib/localPrivacy';
 import { useSubscription } from '@/hooks/useSubscription';
 import PricingDialog from '@/components/rezumy/PricingDialog';
 import CompanyAnalyticsModal from './CompanyAnalyticsModal';
@@ -86,14 +85,8 @@ export default function HistoryDashboard() {
 
   const saveEdit = async (id: string) => {
     try {
-      if (session?.user?.id === 'local-dev-user-id') {
-        const key = scopedKey('local_tailored_resumes', session?.user?.id);
-        const stored = JSON.parse(localStorage.getItem(key) || '[]');
-        const next = stored.map((rec: any) => (rec.id === id ? { ...rec, ...editFields } : rec));
-        localStorage.setItem(key, JSON.stringify(next));
-      } else {
-        await (supabase as any).from('tailored_resumes').update(editFields).eq('id', id);
-      }
+      const { error } = await (supabase as any).from('tailored_resumes').update(editFields).eq('id', id);
+      if (error) throw error;
       setEditingId(null);
       await fetchHistory();
       toast({ title: 'Updated!' });

@@ -1,6 +1,7 @@
 // jspdf is only needed when actually building a draft — dynamically
 // imported inside generateBase64Pdf instead of loaded eagerly.
 import { ResumeContent, JobDescription, CandidateProfile } from '@/types/resume';
+import { supabase } from '@/integrations/supabase/client';
 
 export interface GmailDraftOptions {
   candidateProfile: CandidateProfile | null;
@@ -416,19 +417,12 @@ export async function createGmailDraft(options: GmailDraftOptions, oauthToken?: 
   };
 }
 
-/**
- * Direct Auto-Send (no Drafts): sends the Cover Letter + attached Resume PDF directly
- * via Gmail API `users/me/messages/send`.
- */
-export async function sendGmailApplication(
-  options: GmailDraftOptions & { threadId?: string; threadMessageId?: string },
-  oauthToken?: string
+async function sendRawGmailMessage(
+  raw: string,
+  oauthToken?: string,
+  threadId?: string
 ): Promise<{ ok: boolean; sentMessageId?: string; error?: string }> {
-  if (!oauthToken) {
-    return { ok: false, error: 'Connect Gmail OAuth first to enable direct auto-send.' };
-  }
-  try {
-    const raw = await buildRawMimeMessage(options);
+  if (oauthToken) {
     const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
       method: 'POST',
       headers: {
@@ -437,15 +431,74 @@ export async function sendGmailApplication(
       },
       body: JSON.stringify({
         raw,
-        ...(options.threadId ? { threadId: options.threadId } : {}),
+        ...(threadId ? { threadId } : {}),
       }),
     });
-    if (!res.ok) {
+    if (res.ok) {
+      const sent = await res.json().catch(() => ({}));
+      return { ok: true, sentMessageId: sent.id };
+    }
+    if (res.status !== 401) {
       const errData = await res.json().catch(() => null);
       return { ok: false, error: errData?.error?.message || `Gmail send HTTP ${res.status}` };
     }
-    const sent = await res.json().catch(() => ({}));
-    return { ok: true, sentMessageId: sent.id };
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke('gmail-cloud-sync', {
+      body: { action: 'send_raw', raw, ...(threadId ? { threadId } : {}) },
+    });
+    if (!error && data?.ok) {
+      return { ok: true, sentMessageId: data.id };
+    }
+    const cloudErr = typeof data?.error === 'string' ? data.error : error?.message;
+    return {
+      ok: false,
+      error: cloudErr || 'Connect Gmail OAuth first to enable direct send.',
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Connect Gmail OAuth first to enable direct send.',
+    };
+  }
+}
+
+export async function fetchCloudGmailStatus(): Promise<{ connected: boolean; email: string | null }> {
+  try {
+    const { data, error } = await supabase.functions.invoke('gmail-cloud-sync', {
+      body: { action: 'status' },
+    });
+    if (!error && data?.connected) {
+      return { connected: true, email: data.email || null };
+    }
+  } catch {
+    // Cloud Gmail sync optional until Edge Function is deployed
+  }
+  return { connected: false, email: null };
+}
+
+export async function disconnectCloudGmail(): Promise<void> {
+  try {
+    await supabase.functions.invoke('gmail-cloud-sync', {
+      body: { action: 'disconnect' },
+    });
+  } catch {
+    // Ignore if cloud row already removed or function unavailable
+  }
+}
+
+/**
+ * Direct Auto-Send (no Drafts): sends the Cover Letter + attached Resume PDF directly
+ * via browser OAuth token or encrypted cloud Gmail refresh token.
+ */
+export async function sendGmailApplication(
+  options: GmailDraftOptions & { threadId?: string; threadMessageId?: string },
+  oauthToken?: string
+): Promise<{ ok: boolean; sentMessageId?: string; error?: string }> {
+  try {
+    const raw = await buildRawMimeMessage(options);
+    return await sendRawGmailMessage(raw, oauthToken, options.threadId);
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to send application via Gmail.' };
   }
@@ -490,9 +543,6 @@ export async function sendDailyCsvReportViaGmail(
   },
   oauthToken?: string
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!oauthToken) {
-    return { ok: false, error: 'Connect Gmail OAuth to send directly to your inbox (or download CSV locally).' };
-  }
   if (!params.toEmail) {
     return { ok: false, error: 'Missing recipient Gmail address.' };
   }
@@ -534,19 +584,8 @@ export async function sendDailyCsvReportViaGmail(
   ].join('\r\n');
 
   try {
-    const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${oauthToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ raw: encodeBase64UrlUtf8(rawMime) }),
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => null);
-      return { ok: false, error: errData?.error?.message || `Gmail send HTTP ${res.status}` };
-    }
-    return { ok: true };
+    const res = await sendRawGmailMessage(encodeBase64UrlUtf8(rawMime), oauthToken);
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to email EOD CSV report.' };
   }

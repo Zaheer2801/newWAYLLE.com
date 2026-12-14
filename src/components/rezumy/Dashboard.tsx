@@ -28,19 +28,17 @@ import {
   buildDailyApplicationsCsv,
   CreditWalletState,
   DashboardFeatureToggles,
+  DEFAULT_FEATURE_TOGGLES,
+  EMPTY_WALLET_STATE,
   FEATURE_CREDIT_COSTS,
   fetchServerFeatureToggles,
   fetchServerWallet,
-  loadFeatureToggles,
-  loadWalletState,
   saveServerFeatureToggles,
   spendServerCredits,
-  topUpCredits,
 } from '@/lib/creditLedger';
 import { disconnectGoogleAuth, getStoredGoogleAuth, initiateGoogleOAuth } from '@/lib/googleOAuth';
-import { sendDailyCsvReportViaGmail } from '@/lib/gmailDraftService';
+import { disconnectCloudGmail, fetchCloudGmailStatus, sendDailyCsvReportViaGmail } from '@/lib/gmailDraftService';
 import DashboardFeatureWallet from './DashboardFeatureWallet';
-import { parseResumeLocally } from '@/lib/localParsers';
 
 const INTENSITY_OPTIONS: Array<{ id: TailoringIntensity; label: string }> = [
   { id: 'surgical', label: 'Human Surgical' },
@@ -69,8 +67,8 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   const [controlsExpanded, setControlsExpanded] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [sendingEod, setSendingEod] = useState(false);
-  const [wallet, setWallet] = useState<CreditWalletState>(() => loadWalletState(session?.user?.id));
-  const [featureToggles, setFeatureToggles] = useState<DashboardFeatureToggles>(() => loadFeatureToggles(session?.user?.id));
+  const [wallet, setWallet] = useState<CreditWalletState>(EMPTY_WALLET_STATE);
+  const [featureToggles, setFeatureToggles] = useState<DashboardFeatureToggles>(DEFAULT_FEATURE_TOGGLES);
   const [gmailAuth, setGmailAuth] = useState(() => getStoredGoogleAuth(session?.user?.id));
   const [outreachTarget, setOutreachTarget] = useState<{ title: string; company: string } | null>(null);
 
@@ -89,7 +87,19 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
       fetchHistory();
       fetchTrackedCompanies();
       fetchDiscoveredJobs();
-      setGmailAuth(getStoredGoogleAuth(session.user.id));
+      const stored = getStoredGoogleAuth(session.user.id);
+      setGmailAuth(stored);
+      if (!stored.token) {
+        void fetchCloudGmailStatus().then((cloud) => {
+          if (cloud.connected && cloud.email) {
+            setGmailAuth((prev) => ({
+              isConnected: true,
+              token: prev.token || 'cloud-synced',
+              email: prev.email || cloud.email,
+            }));
+          }
+        });
+      }
       void fetchServerWallet(session.user.id).then(setWallet);
       void fetchServerFeatureToggles(session.user.id).then(setFeatureToggles);
 
@@ -127,35 +137,30 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
     return true;
   };
 
-  const handleTopUp = async (credits: number, label: string, packId = 'pack_1000') => {
-    if (session?.user?.id && session.user.id !== 'local-dev-user-id') {
-      toast({
-        title: 'Opening Checkout...',
-        description: `Preparing secure Dodo Payments checkout for ${credits.toLocaleString()} credits.`,
-      });
-      try {
-        const { data, error } = await supabase.functions.invoke('create-dodo-checkout', {
-          body: {
-            plan_id: packId,
-            return_url: window.location.origin + '/?payment=success',
-          },
-        });
-        if (!error && data?.checkout_url) {
-          window.location.href = data.checkout_url;
-          return;
-        }
-      } catch {
-        // Fallback to PricingDialog below
-      }
-      setPricingOpen(true);
+  const handleTopUp = async (credits: number, _label: string, packId = 'pack_1000') => {
+    if (!session?.user?.id) {
+      toast({ title: 'Sign in required', description: 'Please sign in with Google to add credits.', variant: 'destructive' });
       return;
     }
-    const next = topUpCredits(session?.user?.id, credits, label);
-    setWallet(next);
     toast({
-      title: `Added +${credits.toLocaleString()} Credits!`,
-      description: `New balance: ${next.balance.toLocaleString()} credits.`,
+      title: 'Opening Checkout...',
+      description: `Preparing secure Dodo Payments checkout for ${credits.toLocaleString()} credits.`,
     });
+    try {
+      const { data, error } = await supabase.functions.invoke('create-dodo-checkout', {
+        body: {
+          plan_id: packId,
+          return_url: window.location.origin + '/?payment=success',
+        },
+      });
+      if (!error && data?.checkout_url) {
+        window.location.href = data.checkout_url;
+        return;
+      }
+    } catch {
+      // Fallback to PricingDialog below
+    }
+    setPricingOpen(true);
   };
 
   const handleConnectGmail = async () => {
@@ -177,6 +182,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
 
   const handleDisconnectGmail = () => {
     disconnectGoogleAuth(session?.user?.id);
+    void disconnectCloudGmail();
     setGmailAuth(getStoredGoogleAuth(session?.user?.id));
     toast({ title: 'Disconnected Gmail' });
   };
@@ -214,7 +220,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
     setSendingEod(true);
     try {
       const targetEmail = gmailAuth.email || candidateProfile.email || session?.user?.email || '';
-      if (gmailAuth.token && targetEmail) {
+      if (targetEmail && (gmailAuth.token || session?.user?.id)) {
         const res = await sendDailyCsvReportViaGmail(
           {
             toEmail: targetEmail,
@@ -225,7 +231,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
             csvFilename: todayCsvReport.filename,
             csvContent: todayCsvReport.csv,
           },
-          gmailAuth.token
+          gmailAuth.token === 'cloud-synced' ? undefined : gmailAuth.token || undefined
         );
         if (res.ok) {
           toast({
@@ -287,13 +293,6 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
       }
 
       const filename = file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ');
-      if (session?.user?.id === 'local-dev-user-id') {
-        const localParsed = parseResumeLocally(text, filename);
-        setPendingResume(filename, localParsed);
-        setView('resume-review');
-        return;
-      }
-
       const { data, error, response } = await supabase.functions.invoke('extract-resume', {
         body: { text },
       });

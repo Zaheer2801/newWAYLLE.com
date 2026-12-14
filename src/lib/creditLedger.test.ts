@@ -3,10 +3,9 @@ import {
   buildDailyApplicationsCsv,
   computeApplicationCredits,
   DEFAULT_FEATURE_TOGGLES,
-  loadWalletState,
-  spendCredits,
-  STARTER_FREE_CREDITS,
-  topUpCredits,
+  EMPTY_WALLET_STATE,
+  fetchServerWallet,
+  spendServerCredits,
 } from './creditLedger';
 import type { Application } from '@/types/resume';
 
@@ -29,23 +28,16 @@ describe('creditLedger', () => {
     expect(fullDirectGmail.total).toBe(16);
   });
 
-  it('starts with 45 free starter credits, spends cleanly, and tops up 1,000 credits for $5', () => {
-    const uid = 'test-wallet-user';
+  it('fails closed for unauthenticated users instead of issuing local credits', async () => {
     localStorage.clear();
-    const initial = loadWalletState(uid);
-    expect(initial.balance).toBe(STARTER_FREE_CREDITS);
+    const empty = await fetchServerWallet('');
+    expect(empty).toEqual(EMPTY_WALLET_STATE);
+    expect(empty.balance).toBe(0);
 
-    const spend1 = spendCredits(uid, 16, 'apply', 'Applied to Stripe');
-    expect(spend1.ok).toBe(true);
-    expect(spend1.state.balance).toBe(29);
-    expect(spend1.state.applicationsRun).toBe(1);
-
-    const failTooMuch = spendCredits(uid, 100, 'apply', 'Blocked');
-    expect(failTooMuch.ok).toBe(false);
-    expect(failTooMuch.state.balance).toBe(29);
-
-    const topped = topUpCredits(uid, 1000, '$5.00 Starter Wallet');
-    expect(topped.balance).toBe(1029);
+    const denied = await spendServerCredits(null, 16, 'apply', 'Unauthenticated spend');
+    expect(denied.ok).toBe(false);
+    expect(denied.state.balance).toBe(0);
+    expect(denied.error).toContain('Sign in with Google');
   });
 
   it('builds escaped End-of-Day CSV report for today applications', () => {

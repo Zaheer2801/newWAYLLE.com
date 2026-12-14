@@ -252,12 +252,6 @@ export default function CompanyWatchlist() {
     if (!companyName.trim()) return;
     setResolving(true);
     try {
-      if (session?.user?.id === 'local-dev-user-id') {
-        const inferred = inferLocalCareerUrl(companyName.trim());
-        setCareerUrl(inferred);
-        toast({ title: 'Found it (Demo Mode)', description: inferred });
-        return;
-      }
       const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: companyName.trim() } });
       if (error) throw new Error(await getFunctionErrorMessage(error, response));
       if (data?.resolved && data.careerPageUrl) {
@@ -324,17 +318,13 @@ export default function CompanyWatchlist() {
       try {
         let careerPageUrl = row.hintUrl;
         if (!careerPageUrl) {
-          if (session?.user?.id === 'local-dev-user-id') {
-            careerPageUrl = inferLocalCareerUrl(row.name);
-          } else {
-            const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
-            if (error || !data?.resolved || !data.careerPageUrl) {
-              const detail = data?.reason || (error ? await getFunctionErrorMessage(error, response) : 'Could not resolve career page');
-              setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail } : r)));
-              continue;
-            }
-            careerPageUrl = data.careerPageUrl;
+          const { data, error, response } = await supabase.functions.invoke('resolve-career-page', { body: { companyName: row.name } });
+          if (error || !data?.resolved || !data.careerPageUrl) {
+            const detail = data?.reason || (error ? await getFunctionErrorMessage(error, response) : 'Could not resolve career page');
+            setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'failed', detail } : r)));
+            continue;
           }
+          careerPageUrl = data.careerPageUrl;
         }
         await addTrackedCompany(row.name, careerPageUrl);
         setBulkRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: 'added', detail: careerPageUrl } : r)));
@@ -391,26 +381,6 @@ export default function CompanyWatchlist() {
     }
     setTailoringJobId(job.id);
     try {
-      if (session?.user?.id === 'local-dev-user-id') {
-        const localParsed = parseJobLocally(job.raw_text || `${job.title} at ${companyName}\n${job.url}`);
-        const parsedJob: JobDescription = {
-          ...localParsed,
-          title: job.title,
-          company: companyName,
-          location: localParsed.location,
-          url: job.url,
-        };
-        setCurrentJob(parsedJob);
-        runMatching(parsedJob);
-        await addApplication({
-          discoveredJobId: job.id,
-          companyName,
-          jobTitle: parsedJob.title,
-          jobUrl: job.url,
-        });
-        setView('matching');
-        return;
-      }
       const { data, error } = await supabase.functions.invoke('extract-job', { body: { url: job.url } });
       if (error) throw error;
       const parsedJob: JobDescription = {

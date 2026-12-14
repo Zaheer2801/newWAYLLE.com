@@ -351,13 +351,6 @@ export default function ResumePreview() {
     }
     setIsGeneratingCL(true);
     try {
-      if (session?.user?.id === 'local-dev-user-id') {
-        const letter = generateLocalCoverLetter(content, currentJob);
-        setCoverLetter(letter);
-        setCoverLetterOpen(true);
-        logActivity('cover_letter_generated', { jobTitle: currentJob.title, company: currentJob.company });
-        return;
-      }
       const { data, error } = await supabase.functions.invoke('generate-cover-letter', {
         body: { resume: content, job: currentJob, companyProfile: currentJob.companyProfile },
       });

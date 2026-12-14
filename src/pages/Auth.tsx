@@ -1,4 +1,4 @@
-import { ArrowLeft, Zap } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
@@ -9,7 +9,7 @@ import { WaylleLogo } from '@/components/rezumy/WaylleLogo';
 
 export default function Auth() {
   const { toast } = useToast();
-  const { enterLocalSession, setView } = useApp();
+  const { setView } = useApp();
   const [loading, setLoading] = useState(false);
 
   const handleGoogleSignIn = async () => {
@@ -63,25 +63,10 @@ export default function Auth() {
             </svg>
             {loading ? 'Signing in...' : 'Sign in with Google'}
           </Button>
-
-          <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-border" />
-            <span className="shrink mx-3 text-[10px] uppercase tracking-wider text-muted-foreground">or preview locally</span>
-            <div className="flex-grow border-t border-border" />
-          </div>
-
-          <Button
-            onClick={enterLocalSession}
-            variant="outline"
-            size="lg"
-            className="w-full gap-2 text-xs font-medium"
-          >
-            <Zap className="h-3.5 w-3.5 text-[#FE6845]" /> Continue in Local Demo Mode
-          </Button>
         </div>
 
         <p className="pt-1 text-xs text-muted-foreground">
-          <span className="font-semibold text-[#FE6845]">waylle.com</span>
+          Cloud-synced workspace on <span className="font-semibold text-[#FE6845]">waylle.com</span>
         </p>
       </Card>
     </div>

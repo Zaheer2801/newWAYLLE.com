@@ -80,7 +80,7 @@ const LoadingSpinner = () => (
 );
 
 export default function Index() {
-  const { view, session, sessionLoading } = useApp();
+  const { view, session, sessionLoading, onboardingCompleted, profileLoaded } = useApp();
   const [onboardingOpen, setOnboardingOpen] = React.useState(false);
   const [introOpen, setIntroOpen] = React.useState(() => {
     if (typeof window === 'undefined') return false;
@@ -99,16 +99,13 @@ export default function Index() {
   }, []);
 
   React.useEffect(() => {
-    if (session?.user?.id) {
-      const userId = session.user.id;
-      handleOAuthRedirectHash(userId);
-      const saved = localStorage.getItem(`candidate_profile_${userId}`);
-      const completed = localStorage.getItem(`candidate_onboarding_completed_${userId}`);
-      if (!saved && !completed) {
+    if (session?.user?.id && profileLoaded) {
+      handleOAuthRedirectHash(session.user.id);
+      if (!onboardingCompleted) {
         setOnboardingOpen(true);
       }
     }
-  }, [session]);
+  }, [session?.user?.id, profileLoaded, onboardingCompleted]);
 
   if (sessionLoading) {
     return (

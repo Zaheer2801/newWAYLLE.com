@@ -103,21 +103,6 @@ export default function JobIntake() {
   const extractFromText = async (text: string) => {
     setLoading(true);
     const detectedUrl = extractUrlFromText(text);
-    const isDemo = session?.user?.id === 'local-dev-user-id';
-
-    if (isDemo) {
-      const localJob = parseJobLocally(text);
-      const job: JobDescription = {
-        ...localJob,
-        url: localJob.url || detectedUrl,
-        companyProfile: companyProfile || undefined,
-      };
-      updateParsedJob(job);
-      toast({ title: 'Job parsed', description: `Extracted details for ${job.title} at ${job.company}` });
-      logActivity('job_parsed', { jobTitle: job.title, company: job.company });
-      setLoading(false);
-      return;
-    }
 
     try {
       const { data, error } = await supabase.functions.invoke('extract-job', { body: { text } });
@@ -153,16 +138,6 @@ export default function JobIntake() {
     const urlToUse = (targetUrl || jobUrl).trim();
     if (!urlToUse) return;
     setLoading(true);
-    const isDemo = session?.user?.id === 'local-dev-user-id';
-
-    if (isDemo) {
-      const localJob = parseJobLocally(urlToUse);
-      updateParsedJob({ ...localJob, url: urlToUse, companyProfile: companyProfile || undefined });
-      toast({ title: 'Job extracted (Demo Mode)', description: `Parsed ${localJob.title} at ${localJob.company} from URL.` });
-      logActivity('job_parsed', { jobTitle: localJob.title, company: localJob.company, url: urlToUse });
-      setLoading(false);
-      return;
-    }
 
     try {
       const { data, error, response } = await supabase.functions.invoke('extract-job', { body: { url: urlToUse } });
@@ -209,19 +184,14 @@ export default function JobIntake() {
         return;
       }
       const filename = file.name.replace(/\.\w+$/, '').replace(/[_-]/g, ' ');
-      let parsedContent: ResumeContent;
-      if (session?.user?.id === 'local-dev-user-id') {
-        parsedContent = parseResumeLocally(text, filename);
-      } else {
-        const { data, error, response } = await supabase.functions.invoke('extract-resume', { body: { text } });
-        if (error || data?.error) {
-          const message = data?.error || await getFunctionErrorMessage(error, response);
-          toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
-          setIsAiLoading(false);
-          return;
-        }
-        parsedContent = data as ResumeContent;
+      const { data, error, response } = await supabase.functions.invoke('extract-resume', { body: { text } });
+      if (error || data?.error) {
+        const message = data?.error || await getFunctionErrorMessage(error, response);
+        toast({ title: 'Extraction failed', description: message, variant: 'destructive' });
+        setIsAiLoading(false);
+        return;
       }
+      const parsedContent = data as ResumeContent;
       // Add directly to resumes and set source to history (so matching uses all resumes)
       const newResume: Resume = {
         id: `resume-${Date.now()}-${Math.random().toString(36).slice(2)}`,

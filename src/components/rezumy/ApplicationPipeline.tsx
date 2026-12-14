@@ -13,7 +13,6 @@ import { useApp } from '@/context/AppContext';
 import { Application, ApplicationStatus } from '@/types/resume';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { scopedKey } from '@/lib/localPrivacy';
 import AssistedApplyModal from './AssistedApplyModal';
 
 const STATUS_CONFIG: Record<ApplicationStatus, { label: string; className: string; borderAccent: string }> = {
@@ -27,8 +26,7 @@ const STATUS_CONFIG: Record<ApplicationStatus, { label: string; className: strin
 const STATUS_ORDER: ApplicationStatus[] = ['saved', 'applied', 'interviewing', 'offer', 'rejected'];
 
 export default function ApplicationPipeline() {
-  const { applications, applicationsLoading, fetchApplications, addApplication, updateApplicationStatus, candidateProfile, resumes, session } = useApp();
-  const isDemo = session?.user?.id === 'local-dev-user-id';
+  const { applications, applicationsLoading, fetchApplications, addApplication, updateApplicationStatus, candidateProfile, resumes } = useApp();
   const { toast } = useToast();
   const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
   const [filter, setFilter] = useState<ApplicationStatus | 'all'>('all');
@@ -61,13 +59,8 @@ export default function ApplicationPipeline() {
 
   const saveNotes = async (id: string) => {
     try {
-      if (isDemo) {
-        const next = applications.map((a) => (a.id === id ? { ...a, notes: notesText, updated_at: new Date().toISOString() } : a));
-        localStorage.setItem(scopedKey('local_applications', session?.user?.id), JSON.stringify(next));
-      } else {
-        const { error } = await (supabase as any).from('applications').update({ notes: notesText }).eq('id', id);
-        if (error) throw error;
-      }
+      const { error } = await (supabase as any).from('applications').update({ notes: notesText }).eq('id', id);
+      if (error) throw error;
       setNotesId(null);
       await fetchApplications();
       toast({ title: 'Notes saved' });
@@ -78,13 +71,8 @@ export default function ApplicationPipeline() {
 
   const handleDelete = async (id: string) => {
     try {
-      if (isDemo) {
-        const next = applications.filter((a) => a.id !== id);
-        localStorage.setItem(scopedKey('local_applications', session?.user?.id), JSON.stringify(next));
-      } else {
-        const { error } = await (supabase as any).from('applications').delete().eq('id', id);
-        if (error) throw error;
-      }
+      const { error } = await (supabase as any).from('applications').delete().eq('id', id);
+      if (error) throw error;
       await fetchApplications();
       toast({ title: 'Application removed' });
     } catch {
@@ -103,22 +91,7 @@ export default function ApplicationPipeline() {
         jobUrl: newApp.jobUrl.trim() || null,
       });
       if (newApp.status !== 'saved' || newApp.notes.trim()) {
-        if (isDemo) {
-          const appsKey = scopedKey('local_applications', session?.user?.id);
-          const raw = localStorage.getItem(appsKey);
-          const list = raw ? JSON.parse(raw) : [];
-          if (Array.isArray(list) && list.length > 0) {
-            list[0] = {
-              ...list[0],
-              status: newApp.status,
-              notes: newApp.notes.trim() || null,
-              applied_at: newApp.status === 'applied' ? new Date().toISOString() : null,
-            };
-            localStorage.setItem(appsKey, JSON.stringify(list));
-            await fetchApplications();
-          }
-        } else {
-          const { data } = await (supabase as any)
+        const { data } = await (supabase as any)
             .from('applications')
             .select('id')
             .eq('company_name', newApp.companyName.trim())
@@ -126,17 +99,16 @@ export default function ApplicationPipeline() {
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();
-          if (data?.id) {
-            await (supabase as any)
-              .from('applications')
-              .update({
-                status: newApp.status,
-                notes: newApp.notes.trim() || null,
-                applied_at: newApp.status === 'applied' ? new Date().toISOString() : null,
-              })
-              .eq('id', data.id);
-            await fetchApplications();
-          }
+        if (data?.id) {
+          await (supabase as any)
+            .from('applications')
+            .update({
+              status: newApp.status,
+              notes: newApp.notes.trim() || null,
+              applied_at: newApp.status === 'applied' ? new Date().toISOString() : null,
+            })
+            .eq('id', data.id);
+          await fetchApplications();
         }
       }
       setNewApp({ companyName: '', jobTitle: '', jobUrl: '', status: 'saved', notes: '' });

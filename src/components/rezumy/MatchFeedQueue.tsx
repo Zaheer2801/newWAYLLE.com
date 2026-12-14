@@ -217,7 +217,7 @@ export default function MatchFeedQueue({
 
     if (featureToggles.gmailAutoSend) {
       const googleAuth = getStoredGoogleAuth(session?.user?.id);
-      if (googleAuth.token) {
+      if (googleAuth.token || session?.user?.id) {
         const res = await sendGmailApplication(
           {
             candidateProfile,
@@ -225,7 +225,7 @@ export default function MatchFeedQueue({
             tailoredResume: resumes[0]?.content || null,
             coverLetterText: '',
           },
-          googleAuth.token
+          googleAuth.token || undefined
         );
         if (res.ok) {
           toast({
