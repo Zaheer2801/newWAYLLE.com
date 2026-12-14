@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiComplete, GeminiError } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteWithFallback, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -80,7 +80,9 @@ Write a crisp, grounded cover letter (3 concise paragraphs). Connect specific pr
 
     let coverLetter: string;
     try {
-      coverLetter = await geminiComplete(apiKey, "gemini-2.5-flash", [{ role: "user", content: prompt }]);
+      coverLetter = await geminiCompleteWithFallback(apiKey, GEMINI_FLASH_MODEL, [{ role: "user", content: prompt }], {
+        fallbackModel: GEMINI_LITE_MODEL,
+      });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);

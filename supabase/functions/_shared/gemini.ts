@@ -1,6 +1,8 @@
-// Thin wrapper around Google's Gemini REST API, replacing the Lovable AI
-// gateway. Callers keep using OpenAI-style { role, content } messages so the
-// per-function prompt code didn't need to change shape, just the transport.
+// Thin wrapper around Google's Gemini REST API. Uses current Gemini 3.5 models
+// and transparently falls back on 404/503/429 when a fallback model is available.
+
+export const GEMINI_LITE_MODEL = "gemini-3.5-flash-lite";
+export const GEMINI_FLASH_MODEL = "gemini-3.5-flash";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -53,12 +55,6 @@ function extractJson(content: string): unknown {
   return JSON.parse(jsonStr);
 }
 
-// Gemini occasionally returns a malformed/truncated response or a transient
-// 429/503 — a single bad response otherwise means a hard failure for the
-// user (e.g. "resume extraction failed"). Retries the whole call (including
-// re-parsing, for the JSON variant) before giving up, and if the primary
-// model was specifically overloaded (503, not a content/auth issue), tries
-// once on a sibling model — a same-family outage rarely hits both at once.
 async function geminiCompleteWithRetry<T>(
   apiKey: string,
   model: string,
@@ -66,27 +62,27 @@ async function geminiCompleteWithRetry<T>(
   transform: (content: string) => T,
   options?: { maxAttempts?: number; fallbackModel?: string }
 ): Promise<T> {
-  const maxAttempts = options?.maxAttempts ?? 4;
+  const maxAttempts = options?.maxAttempts ?? 3;
+  const fallbackModel = options?.fallbackModel ?? (model === GEMINI_LITE_MODEL ? GEMINI_FLASH_MODEL : GEMINI_LITE_MODEL);
   let lastError: unknown;
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const content = await geminiComplete(apiKey, model, messages);
       return transform(content);
     } catch (err) {
       lastError = err;
-      if (attempt === maxAttempts) break;
       const status = err instanceof GeminiError ? err.status : undefined;
-      // 429: free/lower-tier quota resets per-minute, not per-request — a
-      // short fixed delay does nothing if we're already at the ceiling.
-      // 503: "model overloaded" on Google's side, which is common and
-      // usually clears within a couple seconds, so a shorter wait suffices.
+      if (status === 404 || attempt === maxAttempts) break;
       const delay = status === 429 ? 4000 * attempt : status === 503 ? 1500 * attempt : 500 * attempt;
       await new Promise((r) => setTimeout(r, delay));
     }
   }
-  if (options?.fallbackModel && lastError instanceof GeminiError && lastError.status === 503) {
+
+  const lastStatus = lastError instanceof GeminiError ? lastError.status : undefined;
+  if (fallbackModel && fallbackModel !== model && (lastStatus === 404 || lastStatus === 503 || lastStatus === 429)) {
     try {
-      const content = await geminiComplete(apiKey, options.fallbackModel, messages);
+      const content = await geminiComplete(apiKey, fallbackModel, messages);
       return transform(content);
     } catch (fallbackErr) {
       lastError = fallbackErr;
@@ -114,15 +110,30 @@ export async function geminiCompleteWithFallback(
 }
 
 export async function geminiStreamRaw(apiKey: string, model: string, messages: ChatMessage[]): Promise<Response> {
-  const res = await fetch(`${GEMINI_BASE}/${model}:streamGenerateContent?alt=sse&key=${apiKey}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(toGeminiRequest(messages)),
-  });
-  if (!res.ok) {
-    throw new GeminiError(res.status, await res.text());
+  try {
+    const res = await fetch(`${GEMINI_BASE}/${model}:streamGenerateContent?alt=sse&key=${apiKey}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(toGeminiRequest(messages)),
+    });
+    if (!res.ok) {
+      throw new GeminiError(res.status, await res.text());
+    }
+    return res;
+  } catch (err) {
+    const status = err instanceof GeminiError ? err.status : undefined;
+    const alt = model === GEMINI_LITE_MODEL ? GEMINI_FLASH_MODEL : GEMINI_LITE_MODEL;
+    if ((status === 404 || status === 503) && alt !== model) {
+      const retry = await fetch(`${GEMINI_BASE}/${alt}:streamGenerateContent?alt=sse&key=${apiKey}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toGeminiRequest(messages)),
+      });
+      if (!retry.ok) throw new GeminiError(retry.status, await retry.text());
+      return retry;
+    }
+    throw err;
   }
-  return res;
 }
 
 // Translates Gemini's SSE stream into the OpenAI-compatible

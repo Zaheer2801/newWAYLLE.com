@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -52,10 +52,10 @@ Education: ${(resume.education || []).map((e: any) => `${e.degree}, ${e.universi
 
     let suggestions: string[] = [];
     try {
-      const parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+      const parsed = await geminiCompleteJSON(GEMINI_API_KEY, GEMINI_LITE_MODEL, [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: resumeSummary },
-      ], { fallbackModel: "gemini-2.5-flash" });
+      ], { fallbackModel: GEMINI_FLASH_MODEL });
       if (Array.isArray(parsed)) suggestions = parsed.filter((s): s is string => typeof s === 'string');
     } catch (err) {
       if (err instanceof GeminiError) {

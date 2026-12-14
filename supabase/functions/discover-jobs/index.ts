@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiCompleteJSON } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteJSON } from '../_shared/gemini.ts';
+import { scrapeUrlMarkdown } from '../_shared/firecrawl.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,37 +18,11 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 async function scrapeCareerPage(url: string, firecrawlKey: string): Promise<string> {
-  const maxAttempts = 2;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${firecrawlKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          url: url.trim(),
-          formats: ['markdown'],
-          onlyMainContent: true,
-          waitFor: 8000,
-        }),
-      });
-      if (scrapeRes.ok) {
-        const scrapeData = await scrapeRes.json();
-        const markdown = scrapeData.data?.markdown || scrapeData.markdown || '';
-        if (markdown.length > 100) return markdown;
-        console.warn(`Attempt ${attempt}: scraped content too short for ${url}`);
-      } else {
-        console.warn(`Attempt ${attempt}: Firecrawl scrape failed with status ${scrapeRes.status} for ${url}`);
-        await scrapeRes.text();
-      }
-    } catch (err) {
-      console.error(`Attempt ${attempt}: Firecrawl error for ${url}:`, err);
-    }
-    if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, 2000));
-  }
-  return '';
+  const { markdown } = await scrapeUrlMarkdown(url, firecrawlKey, {
+    waitFor: 5000,
+    timeoutMs: 15000,
+  });
+  return markdown;
 }
 
 interface JobPreferencesRow {
@@ -159,10 +134,10 @@ Deno.serve(async (req) => {
 
         let listings: { title?: string; url?: string }[] = [];
         try {
-          const parsed = await geminiCompleteJSON<unknown>(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+          const parsed = await geminiCompleteJSON<unknown>(GEMINI_API_KEY, GEMINI_LITE_MODEL, [
             { role: "system", content: buildListingPrompt(prefs) },
             { role: "user", content: markdown.substring(0, 50000) },
-          ], { fallbackModel: "gemini-2.5-flash" });
+          ], { fallbackModel: GEMINI_FLASH_MODEL });
           if (Array.isArray(parsed)) listings = parsed as { title?: string; url?: string }[];
         } catch (err) {
           console.error(`Failed to get listings for ${company.company_name}:`, err);

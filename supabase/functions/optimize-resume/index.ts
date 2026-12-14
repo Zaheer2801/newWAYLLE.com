@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,10 +92,10 @@ Skills: ${resume.skills?.map((s: any) => `${s.category}: ${s.skills.join(", ")}`
 
     let parsed: any;
     try {
-      parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash", [
+      parsed = await geminiCompleteJSON(GEMINI_API_KEY, GEMINI_FLASH_MODEL, [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
-      ]);
+      ], { fallbackModel: GEMINI_LITE_MODEL });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);

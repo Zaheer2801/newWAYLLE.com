@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { scrapeUrlMarkdown } from '../_shared/firecrawl.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -51,35 +52,22 @@ Deno.serve(async (req) => {
 
     console.log('Scraping job URL:', formattedUrl);
 
-    const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        url: formattedUrl,
-        formats: ['markdown'],
-        onlyMainContent: true,
-        waitFor: 5000,
-      }),
+    const { markdown, metadata, errorStatus, errorDetail } = await scrapeUrlMarkdown(formattedUrl, apiKey, {
+      waitFor: 4000,
+      timeoutMs: 15000,
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error('Firecrawl error:', data);
+    if (!markdown) {
       return new Response(
-        JSON.stringify({ success: false, error: data.error || `Scrape failed: ${response.status}` }),
-        { status: response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({ success: false, error: errorDetail || 'Scrape failed or returned empty content' }),
+        { status: errorStatus || 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const markdown = data.data?.markdown || data.markdown || '';
     console.log('Scraped content length:', markdown.length);
 
     return new Response(
-      JSON.stringify({ success: true, markdown, metadata: data.data?.metadata || data.metadata }),
+      JSON.stringify({ success: true, markdown, metadata }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {

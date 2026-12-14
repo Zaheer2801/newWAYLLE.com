@@ -1,20 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { geminiStreamRaw, toOpenAiCompatibleSSE, GeminiError } from "../_shared/gemini.ts";
+import { GEMINI_LITE_MODEL, geminiStreamRaw, toOpenAiCompatibleSSE, GeminiError } from "../_shared/gemini.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const SYSTEM_PROMPT = `You are Waylle 🤖, a friendly and witty AI assistant for ProudCV — an AI-powered resume tailoring platform. You help users navigate the app, answer questions, and make them smile.
+const SYSTEM_PROMPT = `You are Waylle 🤖, a friendly and witty AI assistant for Waylle — an AI-powered career copilot & resume tailoring platform. You help users navigate the app, answer questions, and make them smile.
 
-## About ProudCV
-- Upload a resume (PDF/DOCX) → Paste a job URL or description → AI optimizes the resume → Download the tailored version
-- Plans: Free (10 resumes), Pro ₹229 (50 resumes), Elite ₹449 (100 resumes, best value), Enterprise (custom)
-- Promo codes can be applied during checkout
+## About Waylle
+- Upload a resume (PDF/DOCX) → Paste a job URL or description → AI tailors the resume & cover letter → Autofill ATS applications with the Chrome extension
+- Starter credits: 45 free credits (~3 full apps), then $5 = 1,000 credits (Surgical, AI Tailor, Cover Letter, Gmail Direct Send)
 - Exports: PDF and DOCX from Preview page
-- Support email: support@proudcv.com
+- Support email: support@waylle.com
 
 ## Your Personality
 - Friendly, concise, helpful, occasionally funny
@@ -36,7 +35,7 @@ If the user reports a bug, asks for help with an issue, wants to contact support
 
 ## Important
 - Never make up features that don't exist
-- If you don't know something specific about ProudCV, say so and suggest contacting support
+- If you don't know something specific about Waylle, say so and suggest contacting support
 - Do NOT provide generic career advice unless asked — focus on helping them use the app`;
 
 serve(async (req) => {
@@ -85,7 +84,7 @@ serve(async (req) => {
 
     let response: Response;
     try {
-      response = await geminiStreamRaw(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+      response = await geminiStreamRaw(GEMINI_API_KEY, GEMINI_LITE_MODEL, [
         { role: "system", content: SYSTEM_PROMPT },
         ...messages,
       ]);

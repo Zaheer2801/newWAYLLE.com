@@ -105,8 +105,11 @@ export default function JobIntake() {
     const detectedUrl = extractUrlFromText(text);
 
     try {
-      const { data, error } = await supabase.functions.invoke('extract-job', { body: { text } });
-      if (error) throw error;
+      const { data, error, response } = await supabase.functions.invoke('extract-job', { body: { text } });
+      if (error || data?.error) {
+        const msg = data?.error || (await getFunctionErrorMessage(error, response)) || 'Extraction failed';
+        throw new Error(msg);
+      }
       const job: JobDescription = {
         id: `job-${Date.now()}`,
         title: data.title || 'Unknown Title',
@@ -127,7 +130,7 @@ export default function JobIntake() {
     } catch (err) {
       console.error('Extraction failed, falling back to local parser:', err);
       const fallback = parseJobLocally(text);
-      setParsed({ ...fallback, url: fallback.url || detectedUrl, companyProfile: companyProfile || undefined });
+      updateParsedJob({ ...fallback, url: fallback.url || detectedUrl, companyProfile: companyProfile || undefined });
       toast({ title: 'Job parsed', description: `Extracted details for ${fallback.title} at ${fallback.company}` });
     } finally {
       setLoading(false);
@@ -135,8 +138,9 @@ export default function JobIntake() {
   };
 
   const extractFromUrl = async (targetUrl?: string) => {
-    const urlToUse = (targetUrl || jobUrl).trim();
-    if (!urlToUse) return;
+    const rawUrl = (targetUrl || jobUrl).trim();
+    if (!rawUrl) return;
+    const urlToUse = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     setLoading(true);
 
     try {
@@ -153,15 +157,15 @@ export default function JobIntake() {
         requirements: data.requirements || [],
         responsibilities: data.responsibilities || [],
         skills: data.skills || [],
-        rawText: data.rawText || jobUrl,
-        url: jobUrl.trim(),
+        rawText: data.rawText || urlToUse,
+        url: urlToUse,
         companyProfile: companyProfile || undefined,
         positionType: data.positionType || undefined,
         hrContact: data.hrContact || undefined,
       };
       updateParsedJob(job);
       toast({ title: 'Job extracted', description: `Extracted details for ${job.title} at ${job.company}` });
-      logActivity('job_parsed', { jobTitle: job.title, company: job.company, url: jobUrl });
+      logActivity('job_parsed', { jobTitle: job.title, company: job.company, url: urlToUse });
     } catch (err: any) {
       console.error('URL extraction failed:', err);
       setUrlErrorMessage(err.message || 'Could not scrape job from this link. Please check the URL link or paste the job description text directly.');
@@ -246,9 +250,15 @@ export default function JobIntake() {
     const input = (jobText || jobUrl).trim();
     if (!input) return;
     setSuggestions([]);
-    if (input.startsWith('http://') || input.startsWith('https://')) {
-      setJobUrl(input);
-      extractFromUrl(input);
+    const looksLikeSingleUrl = !/\s/.test(input) && (/^https?:\/\//i.test(input) || /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(input));
+    const embeddedUrl = extractUrlFromText(input);
+    if (looksLikeSingleUrl) {
+      const normalized = /^https?:\/\//i.test(input) ? input : `https://${input}`;
+      setJobUrl(normalized);
+      extractFromUrl(normalized);
+    } else if (embeddedUrl && input.length < 200) {
+      setJobUrl(embeddedUrl);
+      extractFromUrl(embeddedUrl);
     } else {
       extractFromText(input);
     }

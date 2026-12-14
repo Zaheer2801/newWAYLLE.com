@@ -1,51 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
+import { scrapeUrlMarkdown } from '../_shared/firecrawl.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
-
-async function scrapeCompanySite(url: string, firecrawlKey: string): Promise<string> {
-  const maxAttempts = 2;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    console.log(`Scraping company site with Firecrawl (attempt ${attempt}):`, url);
-    try {
-      const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${firecrawlKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          url: url.trim(),
-          formats: ['markdown'],
-          onlyMainContent: true,
-          waitFor: 8000,
-        }),
-      });
-
-      if (scrapeRes.ok) {
-        const scrapeData = await scrapeRes.json();
-        const markdown = scrapeData.data?.markdown || scrapeData.markdown || '';
-        if (markdown.length > 100) {
-          console.log("Successfully scraped company site, content length:", markdown.length);
-          return markdown;
-        }
-        console.warn(`Attempt ${attempt}: Scraped content too short (${markdown.length} chars)`);
-      } else {
-        console.warn(`Attempt ${attempt}: Firecrawl scrape failed with status ${scrapeRes.status}`);
-        await scrapeRes.text();
-      }
-    } catch (scrapeErr) {
-      console.error(`Attempt ${attempt}: Firecrawl error:`, scrapeErr);
-    }
-    if (attempt < maxAttempts) {
-      await new Promise((r) => setTimeout(r, 2000));
-    }
-  }
-  return '';
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -69,9 +29,13 @@ Deno.serve(async (req) => {
     if (!companyUrl || typeof companyUrl !== 'string') {
       return new Response(JSON.stringify({ error: 'companyUrl is required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
+    let rawUrl = companyUrl.trim();
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      rawUrl = `https://${rawUrl}`;
+    }
     let normalizedUrl: string;
     try {
-      normalizedUrl = new URL(companyUrl.trim()).toString();
+      normalizedUrl = new URL(rawUrl).toString();
     } catch {
       return new Response(JSON.stringify({ error: 'Invalid URL format.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
@@ -96,10 +60,11 @@ Deno.serve(async (req) => {
     if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
     const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
 
-    let siteText = '';
-    if (FIRECRAWL_API_KEY) {
-      siteText = await scrapeCompanySite(normalizedUrl, FIRECRAWL_API_KEY);
-    }
+    const { markdown: siteTextRaw } = await scrapeUrlMarkdown(normalizedUrl, FIRECRAWL_API_KEY, {
+      waitFor: 5000,
+      timeoutMs: 15000,
+    });
+    let siteText = siteTextRaw;
     if (!siteText || siteText.trim().length < 50) {
       return new Response(JSON.stringify({ error: "Could not read the company website. Try a different URL." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
@@ -115,10 +80,10 @@ Return ONLY valid JSON, no markdown or other formatting.`;
 
     let parsed: { companyName?: string; mission?: string; culture?: string; products?: string };
     try {
-      parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+      parsed = await geminiCompleteJSON(GEMINI_API_KEY, GEMINI_LITE_MODEL, [
         { role: "system", content: systemPrompt },
         { role: "user", content: siteText },
-      ], { fallbackModel: "gemini-2.5-flash" });
+      ], { fallbackModel: GEMINI_FLASH_MODEL });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiCompleteWithFallback } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteWithFallback } from '../_shared/gemini.ts';
+import { scrapeUrlMarkdown, searchFirecrawl, type FirecrawlSearchResult } from '../_shared/firecrawl.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,65 +12,16 @@ const corsHeaders = {
 // real career page, even when the company's own domain isn't obvious.
 const ATS_HINTS = ['greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'ashbyhq.com', 'smartrecruiters.com', 'workable.com', 'bamboohr.com', 'icims.com', 'jobvite.com'];
 
-interface SearchResult {
-  url: string;
-  title?: string;
-  description?: string;
-}
-
-async function firecrawlSearch(query: string, firecrawlKey: string): Promise<SearchResult[]> {
-  try {
-    const res = await fetch('https://api.firecrawl.dev/v1/search', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${firecrawlKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, limit: 6 }),
-    });
-    if (!res.ok) {
-      console.warn('Firecrawl search failed with status', res.status, await res.text());
-      return [];
-    }
-    const json = await res.json();
-    // Defensive: Firecrawl's search response shape has shifted between API
-    // versions (flat `data` array vs `data.web`). Handle both.
-    const raw = Array.isArray(json.data) ? json.data : (json.data?.web ?? []);
-    return raw
-      .map((r: any) => ({ url: r.url, title: r.title, description: r.description }))
-      .filter((r: SearchResult) => !!r.url);
-  } catch (err) {
-    console.error('Firecrawl search error:', err);
-    return [];
-  }
-}
-
-async function scrapeForValidation(url: string, firecrawlKey: string): Promise<string> {
-  try {
-    const res = await fetch('https://api.firecrawl.dev/v1/scrape', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${firecrawlKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: url.trim(), formats: ['markdown'], onlyMainContent: true, waitFor: 6000 }),
-    });
-    if (!res.ok) {
-      await res.text();
-      return '';
-    }
-    const data = await res.json();
-    return data.data?.markdown || data.markdown || '';
-  } catch (err) {
-    console.error('Validation scrape error for', url, err);
-    return '';
-  }
-}
-
 async function looksLikeCareerPage(markdown: string, geminiKey: string): Promise<boolean> {
   if (!markdown || markdown.trim().length < 100) return false;
   try {
-    const content = await geminiCompleteWithFallback(geminiKey, "gemini-2.5-flash-lite", [
+    const content = await geminiCompleteWithFallback(geminiKey, GEMINI_LITE_MODEL, [
       {
         role: "system",
         content: `You are checking whether a scraped web page is a company careers/jobs listing page (i.e. it lists one or more actual open job postings with titles, or is clearly the entry point to a job board). Reply with ONLY the single word "yes" or "no".`,
       },
       { role: "user", content: markdown.substring(0, 8000) },
-    ], { fallbackModel: "gemini-2.5-flash" });
+    ], { fallbackModel: GEMINI_FLASH_MODEL });
     return content.trim().toLowerCase().startsWith('yes');
   } catch (err) {
     console.error('Validation classification error:', err);
@@ -77,12 +29,12 @@ async function looksLikeCareerPage(markdown: string, geminiKey: string): Promise
   }
 }
 
-function rankCandidates(companyName: string, results: SearchResult[]): SearchResult[] {
+function rankCandidates(companyName: string, results: FirecrawlSearchResult[]): FirecrawlSearchResult[] {
   const nameWords = companyName.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
   return [...results].sort((a, b) => scoreCandidate(b, nameWords) - scoreCandidate(a, nameWords));
 }
 
-function scoreCandidate(r: SearchResult, nameWords: string[]): number {
+function scoreCandidate(r: FirecrawlSearchResult, nameWords: string[]): number {
   const url = r.url.toLowerCase();
   let score = 0;
   if (ATS_HINTS.some((h) => url.includes(h))) score += 3;
@@ -120,14 +72,14 @@ Deno.serve(async (req) => {
     if (!FIRECRAWL_API_KEY) throw new Error("FIRECRAWL_API_KEY is not configured");
     if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
 
-    const results = await firecrawlSearch(`${companyName} careers jobs`, FIRECRAWL_API_KEY);
+    const results = await searchFirecrawl(`${companyName} careers jobs`, FIRECRAWL_API_KEY, 6);
     if (results.length === 0) {
       return new Response(JSON.stringify({ resolved: false, reason: 'No search results found. Add the career page URL manually.' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     const ranked = rankCandidates(companyName, results).slice(0, 3);
     for (const candidate of ranked) {
-      const markdown = await scrapeForValidation(candidate.url, FIRECRAWL_API_KEY);
+      const { markdown } = await scrapeUrlMarkdown(candidate.url, FIRECRAWL_API_KEY, { waitFor: 4000, timeoutMs: 15000 });
       const isCareerPage = await looksLikeCareerPage(markdown, GEMINI_API_KEY);
       if (isCareerPage) {
         return new Response(JSON.stringify({ resolved: true, careerPageUrl: candidate.url }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

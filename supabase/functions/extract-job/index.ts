@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
+import { GEMINI_FLASH_MODEL, GEMINI_LITE_MODEL, geminiCompleteJSON, GeminiError } from '../_shared/gemini.ts';
+import { scrapeUrlMarkdown } from '../_shared/firecrawl.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,59 +32,33 @@ Deno.serve(async (req) => {
 
     let jobText = text || "";
 
-    // If URL provided, scrape the actual page content using Firecrawl
+    // If URL provided, scrape page content via Firecrawl v2 with direct HTML/JSON-LD fallback
     if (url && !text) {
-      try { new URL(url); } catch { 
+      let normalizedUrl = String(url).trim();
+      if (!/^https?:\/\//i.test(normalizedUrl)) {
+        normalizedUrl = `https://${normalizedUrl}`;
+      }
+      try { new URL(normalizedUrl); } catch {
         return new Response(JSON.stringify({ error: "Invalid URL format." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
 
       const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
-      if (FIRECRAWL_API_KEY) {
-        console.log("Scraping URL with Firecrawl:", url);
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 7000);
+      const { markdown, errorDetail } = await scrapeUrlMarkdown(normalizedUrl, FIRECRAWL_API_KEY, {
+        waitFor: 2500,
+        timeoutMs: 15000,
+      });
 
-          const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
-              'Content-Type': 'application/json',
-            },
-            signal: controller.signal,
-            body: JSON.stringify({
-              url: url.trim(),
-              formats: ['markdown'],
-              onlyMainContent: true,
-              waitFor: 1000,
-            }),
-          });
-          clearTimeout(timeoutId);
-
-          if (scrapeRes.ok) {
-            const scrapeData = await scrapeRes.json();
-            const markdown = scrapeData.data?.markdown || scrapeData.markdown || '';
-            if (markdown.length > 100) {
-              jobText = markdown;
-              console.log("Successfully scraped job page, content length:", markdown.length);
-            }
-          } else {
-            console.warn(`Firecrawl scrape failed with status ${scrapeRes.status}`);
-            await scrapeRes.text();
-          }
-        } catch (scrapeErr) {
-          console.error("Firecrawl error or timeout:", scrapeErr);
-        }
-
-        if (!jobText || jobText.trim().length < 10) {
-          return new Response(
-            JSON.stringify({ error: "Could not scrape the job page. Please check the link or paste the job description text directly." }),
-            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-          );
-        }
+      if (markdown && markdown.trim().length > 80) {
+        jobText = markdown;
+        console.log("Successfully scraped job page, content length:", markdown.length);
       } else {
-        console.warn("FIRECRAWL_API_KEY not set, falling back to URL hint");
-        jobText = `Extract job details from this job posting URL: ${url}`;
+        console.warn("Job page scrape failed or empty:", errorDetail || "insufficient content");
+        return new Response(
+          JSON.stringify({
+            error: "Could not scrape the job page. This site may require login or block automated readers — please paste the job description text directly.",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
       }
     }
 
@@ -112,27 +87,25 @@ Return ONLY valid JSON, no markdown or other formatting.`;
 
     let parsed: any;
     try {
-      parsed = await geminiCompleteJSON(GEMINI_API_KEY, "gemini-2.5-flash-lite", [
+      parsed = await geminiCompleteJSON(GEMINI_API_KEY, GEMINI_LITE_MODEL, [
         { role: "system", content: systemPrompt },
         { role: "user", content: jobText },
-      ], { fallbackModel: "gemini-2.5-flash" });
+      ], { fallbackModel: GEMINI_FLASH_MODEL });
     } catch (err) {
       if (err instanceof GeminiError) {
         console.error("Gemini API error:", err.status, err.message);
         if (err.status === 429) {
           return new Response(JSON.stringify({ error: "Rate limited. Please try again in a moment." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
+        if (err.status === 503) {
+          return new Response(JSON.stringify({ error: "The AI service is temporarily overloaded. Please try again in a moment." }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
       }
       console.error("Failed to parse AI response after retries:", err);
-      parsed = {
-        title: "Unknown Title",
-        company: "Unknown Company",
-        location: "Not specified",
-        requirements: [],
-        responsibilities: [],
-        skills: [],
-        rawText: jobText.substring(0, 2000),
-      };
+      return new Response(
+        JSON.stringify({ error: "Could not structure job details from this page. Please paste the job description text directly." }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     return new Response(JSON.stringify(parsed), {
