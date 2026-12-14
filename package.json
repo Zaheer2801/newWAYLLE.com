@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run build:extension && vite build",
-    "build:extension": "rm -f public/waylle-extension.zip && zip -rq public/waylle-extension.zip chrome-extension -x '*.DS_Store'",
+    "build:extension": "if command -v zip >/dev/null 2>&1; then rm -f public/waylle-extension.zip && zip -rq public/waylle-extension.zip chrome-extension -x '*.DS_Store'; else echo 'Using committed public/waylle-extension.zip (zip not installed)'; fi",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
