@@ -79,12 +79,12 @@ export default function SidebarNavigation() {
   };
 
   const navItems: Array<{ id: AppView; label: string; icon: any; badge?: string | number }> = [
-    { id: 'dashboard', label: 'Command Center', icon: FileText },
-    { id: 'pipeline-progress', label: 'Batch Studio', icon: Layers, badge: 'BATCH' },
-    { id: 'candidate-profile', label: 'Candidate Profile', icon: User },
-    { id: 'watchlist', label: 'Company Watchlist', icon: Building2 },
-    { id: 'pipeline', label: 'Application Pipeline', icon: Kanban },
-    { id: 'history', label: 'Application History', icon: LayoutDashboard, badge: historyRecords.length > 0 ? historyRecords.length : undefined },
+    { id: 'dashboard', label: 'Dashboard', icon: FileText },
+    { id: 'pipeline-progress', label: 'Bulk Apply', icon: Layers },
+    { id: 'watchlist', label: 'Companies', icon: Building2 },
+    { id: 'pipeline', label: 'Tracker', icon: Kanban },
+    { id: 'history', label: 'History', icon: LayoutDashboard, badge: historyRecords.length > 0 ? historyRecords.length : undefined },
+    { id: 'candidate-profile', label: 'Profile', icon: User },
   ];
 
   if (isAdmin) {

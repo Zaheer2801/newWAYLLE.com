@@ -8,8 +8,6 @@ export interface GuideStepAction {
   target: 'library' | 'configure' | 'feed' | 'receipts';
 }
 
-const GUIDE_STORAGE_KEY = 'waylle_onboarding_dismissed';
-
 const steps: Array<{
   num: number;
   title: string;
@@ -61,15 +59,13 @@ export default function OnboardingGuide({ forceOpen, onClose, onNavigate }: Onbo
     if (forceOpen) {
       setVisible(true);
       setStep(0);
-      return;
+    } else {
+      setVisible(false);
     }
-    const dismissed = localStorage.getItem(GUIDE_STORAGE_KEY);
-    if (!dismissed) setVisible(true);
   }, [forceOpen]);
 
   const dismiss = () => {
     setVisible(false);
-    localStorage.setItem(GUIDE_STORAGE_KEY, 'true');
     onClose?.();
   };
 

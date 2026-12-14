@@ -75,7 +75,6 @@ export default function DashboardFeatureWallet({
   const [ledgerOpen, setLedgerOpen] = useState(false);
 
   const costBreakdown = computeApplicationCredits(toggles);
-  const dollarEquivalent = (wallet.balance * 0.005).toFixed(2);
   const isLow = wallet.balance < Math.max(10, costBreakdown.total);
 
   const setToggle = (
@@ -113,15 +112,11 @@ export default function DashboardFeatureWallet({
               {INTENSITY_LABELS[tailoringIntensity]}
             </span>
             <span className="text-muted-foreground">•</span>
-            <span className="text-muted-foreground">
-              {applyMode === 'cloud-auto-apply' ? 'Cloud Auto-Apply' : 'Review Diff First'}
-            </span>
-            <span className="text-muted-foreground">•</span>
             <Badge variant="secondary" className="font-mono text-[11px] px-2 py-0.5">
-              {costBreakdown.total} credits / app (${(costBreakdown.total * 0.005).toFixed(2)})
+              {costBreakdown.total} cr / app
             </Badge>
             <span className={`text-[11px] font-medium ${isLow ? 'text-[#FE6845]' : 'text-muted-foreground'}`}>
-              · {wallet.balance.toLocaleString()} left (~${dollarEquivalent})
+              · {wallet.balance.toLocaleString()} left
             </span>
           </div>
 
@@ -134,7 +129,7 @@ export default function DashboardFeatureWallet({
               className="h-8 gap-1.5 text-xs"
             >
               {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              {expanded ? 'Hide Mode & Credits' : 'Customize Mode & Add-ons'}
+              {expanded ? 'Done' : 'Settings'}
             </Button>
 
             <Button

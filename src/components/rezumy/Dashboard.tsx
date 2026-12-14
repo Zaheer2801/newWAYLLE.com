@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Upload, FileText, Search, Trash2, Eye, Sparkles, Copy, Pencil, Loader2,
-  LayoutGrid, List, Building2, MapPin, Mail, Phone, Crown, Sliders, Bot,
+  LayoutGrid, List, MapPin, Mail, Phone, Crown, Sliders, Bot,
   Receipt, Puzzle, ExternalLink, MessageSquare, CheckCircle2, Flame, FileSpreadsheet, Download, Coins, HelpCircle,
 } from 'lucide-react';
 import OnboardingGuide, { GuideStepAction } from './OnboardingGuide';
@@ -51,7 +51,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
   const {
     resumes, addResume, deleteResume, renameResume, selectResume, setView,
     setPendingResume, setIsAiLoading, isAiLoading,
-    historyRecords, trackedCompanies, discoveredJobs, applications,
+    historyRecords, discoveredJobs, applications,
     fetchApplications, fetchHistory, fetchTrackedCompanies, fetchDiscoveredJobs,
     tailoringIntensity, setTailoringIntensity, session, candidateProfile, updateApplicationStatus,
   } = useApp();
@@ -331,22 +331,22 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
         />
       )}
 
-      {/* Top Command Center Header (Clean: Balance + Guide + Primary CTA) */}
+      {/* Top Dashboard Header (Clean: Balance + Guide + Primary CTA) */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-3xl font-bold text-foreground">Career Command Center</h1>
+            <h1 className="font-display text-3xl font-bold text-foreground">Dashboard</h1>
             <button
               type="button"
               onClick={() => setTopUpModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#9ECB45]/20 border border-[#9ECB45]/40 px-3 py-1 text-xs font-bold text-[#486810] dark:text-[#9ECB45] hover:bg-[#9ECB45]/30 transition-colors"
             >
               <Coins className="h-3.5 w-3.5" />
-              {wallet.balance.toLocaleString()} credits (~${(wallet.balance * 0.005).toFixed(2)})
+              {wallet.balance.toLocaleString()} credits
             </button>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Review matched roles, choose credits per feature, autofill ATS forms, and track applications.
+            Pick a job match or paste any job URL to tailor your resume.
           </p>
         </div>
 
@@ -361,7 +361,7 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
             <HelpCircle className="h-3.5 w-3.5 text-[#7569DE]" /> Guide
           </Button>
           <Button onClick={() => setView('job-intake')} className="gap-2 bg-[#7569DE] hover:bg-[#6558d3] text-white rounded-full px-5">
-            <Sparkles className="h-4 w-4" /> Tailor for Custom Job
+            <Sparkles className="h-4 w-4" /> Tailor for Job
           </Button>
         </div>
       </div>
@@ -389,75 +389,20 @@ export default function Dashboard({ hideGuide = false }: { hideGuide?: boolean }
         onExpandedChange={setControlsExpanded}
       />
 
-      {/* 4 Vibrant Color-Coded Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card
-          className="p-4 flex items-center gap-3 cursor-pointer hover:border-[#FFA046] transition-colors"
-          onClick={() => setDashboardTab('feed')}
-        >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFA046] text-slate-950">
-            <Flame className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="font-mono text-xl font-bold text-foreground">{feedCount}</p>
-            <p className="text-xs text-muted-foreground">Match Queue</p>
-          </div>
-        </Card>
-
-        <Card
-          className="p-4 flex items-center gap-3 cursor-pointer hover:border-[#7569DE] transition-colors"
-          onClick={() => setDashboardTab('library')}
-        >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#7569DE] text-white">
-            <FileText className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="font-mono text-xl font-bold text-foreground">{resumes.length}</p>
-            <p className="text-xs text-muted-foreground">Base Resumes</p>
-          </div>
-        </Card>
-
-        <Card
-          className="p-4 flex items-center gap-3 cursor-pointer hover:border-[#9ECB45] transition-colors"
-          onClick={() => setDashboardTab('receipts')}
-        >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#9ECB45] text-slate-950">
-            <Receipt className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="font-mono text-xl font-bold text-foreground">{totalReceipts}</p>
-            <p className="text-xs text-muted-foreground">Applied & Receipts</p>
-          </div>
-        </Card>
-
-        <Card
-          className="p-4 flex items-center gap-3 cursor-pointer hover:border-[#FE6845] transition-colors"
-          onClick={() => setView('watchlist')}
-        >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FE6845] text-white">
-            <Building2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="font-mono text-xl font-bold text-foreground">{trackedCompanies.length}</p>
-            <p className="text-xs text-muted-foreground">Watched Companies</p>
-          </div>
-        </Card>
-      </div>
-
-      {/* Main Command Center Tabs */}
-      <Tabs value={dashboardTab} onValueChange={(v) => setDashboardTab(v as 'feed' | 'library' | 'apply' | 'receipts')} className="space-y-6">
+      {/* Main Workspace Tabs */}
+      <Tabs value={dashboardTab} onValueChange={(v) => setDashboardTab(v as 'feed' | 'library' | 'apply' | 'receipts')} className="space-y-5">
         <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 h-auto p-1 bg-muted rounded-2xl">
           <TabsTrigger value="feed" className="gap-1.5 py-2.5 text-xs font-semibold rounded-xl">
-            <Flame className="h-3.5 w-3.5 text-[#FFA046]" /> Match Feed
+            <Flame className="h-3.5 w-3.5 text-[#FFA046]" /> Matches ({feedCount})
           </TabsTrigger>
           <TabsTrigger value="library" className="gap-1.5 py-2.5 text-xs font-semibold rounded-xl">
-            <FileText className="h-3.5 w-3.5 text-[#7569DE]" /> Resume Library ({resumes.length})
+            <FileText className="h-3.5 w-3.5 text-[#7569DE]" /> Resumes ({resumes.length})
           </TabsTrigger>
           <TabsTrigger value="apply" className="gap-1.5 py-2.5 text-xs font-semibold rounded-xl">
-            <Puzzle className="h-3.5 w-3.5 text-[#FE6845]" /> Auto-Apply & Extension
+            <Puzzle className="h-3.5 w-3.5 text-[#FE6845]" /> Extension
           </TabsTrigger>
           <TabsTrigger value="receipts" className="gap-1.5 py-2.5 text-xs font-semibold rounded-xl">
-            <Receipt className="h-3.5 w-3.5 text-[#9ECB45]" /> Receipts & Follow-Ups ({totalReceipts})
+            <Receipt className="h-3.5 w-3.5 text-[#9ECB45]" /> Receipts ({totalReceipts})
           </TabsTrigger>
         </TabsList>
 

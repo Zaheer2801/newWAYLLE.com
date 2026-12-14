@@ -5,18 +5,18 @@ import { useTheme } from '@/components/ThemeProvider';
 import { WaylleLogo } from './WaylleLogo';
 
 const viewLabels: Record<string, string> = {
-  dashboard: 'Command Center',
-  'pipeline-progress': 'Batch Studio',
-  'candidate-profile': 'Candidate Profile',
+  dashboard: 'Dashboard',
+  'pipeline-progress': 'Bulk Apply',
+  'candidate-profile': 'Profile',
   'resume-review': 'Resume Review',
   'job-intake': 'Job Details',
   matching: 'Resume Matching',
   editor: 'Resume Editor',
   preview: 'Preview & Download',
-  history: 'Application History',
+  history: 'History',
   admin: 'Admin Panel',
-  watchlist: 'Company Watchlist',
-  pipeline: 'Application Pipeline',
+  watchlist: 'Companies',
+  pipeline: 'Tracker',
 };
 
 const LANDING_NAV = [
