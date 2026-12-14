@@ -182,7 +182,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'send_raw') {
-      const rawMessage = String(body?.rawMessage || '');
+      const rawMessage = String(body?.rawMessage || body?.raw || '');
+      const threadId = typeof body?.threadId === 'string' && body.threadId ? body.threadId : undefined;
       if (!rawMessage) {
         return new Response(JSON.stringify({ error: 'Missing rawMessage payload' }), {
           status: 400,
@@ -228,7 +229,7 @@ Deno.serve(async (req) => {
           Authorization: `Bearer ${refreshed.access_token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ raw: rawMessage }),
+        body: JSON.stringify({ raw: rawMessage, ...(threadId ? { threadId } : {}) }),
       });
       const sendData = await sendRes.json();
       if (!sendRes.ok) {

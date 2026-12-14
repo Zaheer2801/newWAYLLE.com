@@ -8,7 +8,7 @@ select cron.schedule(
   '0 */12 * * *',
   $$
   select net.http_post(
-    url := 'https://nlugyrvgrcjrouhsepfe.supabase.co/functions/v1/discover-jobs',
+    url := 'https://ylbzbmpyapxxxnwmnqbw.supabase.co/functions/v1/discover-jobs',
     headers := '{"Content-Type": "application/json"}'::jsonb
   ) as request_id;
   $$

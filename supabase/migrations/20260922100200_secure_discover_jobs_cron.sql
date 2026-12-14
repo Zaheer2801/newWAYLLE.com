@@ -34,7 +34,7 @@ select cron.schedule(
   '0 */12 * * *',
   $$
   select net.http_post(
-    url := 'https://nlugyrvgrcjrouhsepfe.supabase.co/functions/v1/discover-jobs',
+    url := 'https://ylbzbmpyapxxxnwmnqbw.supabase.co/functions/v1/discover-jobs',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'discover_jobs_cron_secret')

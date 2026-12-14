@@ -1,4 +1,4 @@
-project_id = "nlugyrvgrcjrouhsepfe"
+project_id = "ylbzbmpyapxxxnwmnqbw"
 
 [functions.dodo-webhook]
 verify_jwt = false
@@ -7,4 +7,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.discover-jobs]
+verify_jwt = false
+
+[functions.waylle-chat]
 verify_jwt = false
